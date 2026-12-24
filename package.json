@@ -1,0 +1,15 @@
+{
+  "name": "db-schema-designer",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "@e965/xlsx": "^0.20.3",
+    "mysql2": "^3.27.0",
+    "papaparse": "^5.7.2",
+    "pg": "^8.23.1",
+    "playwright": "^1.63.0"
+  }
+}

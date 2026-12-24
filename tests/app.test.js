@@ -1,0 +1,269 @@
+// Drives the real page in Chromium.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const XLSX = require('@e965/xlsx');
+
+const ROOT = path.join(__dirname, '..');
+const CONTENT_TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
+
+let server, browser, page, dialogs;
+
+test.before(async () => {
+    server = http.createServer((req, res) => {
+        const file = path.join(ROOT, req.url === '/' ? 'index.html' : req.url);
+        if (!fs.existsSync(file)) {
+            res.writeHead(404).end();
+            return;
+        }
+        res.writeHead(200, { 'Content-Type': CONTENT_TYPES[path.extname(file)] || 'text/plain' });
+        res.end(fs.readFileSync(file));
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    browser = await chromium.launch();
+});
+
+test.after(async () => {
+    await browser?.close();
+    server?.close();
+});
+
+test.beforeEach(async () => {
+    // A new context starts with empty browser storage
+    const context = await browser.newContext({ viewport: { width: 1300, height: 800 } });
+    page = await context.newPage();
+    dialogs = [];
+    page.on('dialog', dialog => {
+        dialogs.push(dialog.message());
+        dialog.accept();
+    });
+    // CI loads SheetJS from its CDN, which also checks the link. Elsewhere use the npm copy.
+    if (!process.env.CI) {
+        await page.route('https://cdn.sheetjs.com/**', route =>
+            route.fulfill({ path: require.resolve('@e965/xlsx/dist/xlsx.full.min.js') }));
+    }
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+});
+
+test.afterEach(() => page.context().close());
+
+async function addTable(name) {
+    await page.click('#new-table-btn');
+    await page.fill('#table-name', name);
+    await page.click('#table-modal-save');
+}
+
+async function addColumn(tableId, name, { type = 'int', primaryKey = false, references } = {}) {
+    // Dispatched directly because new tables are placed on top of each other
+    await page.locator(`#${tableId} .add-column-btn`).dispatchEvent('click');
+    await page.fill('#column-name', name);
+    await page.selectOption('#column-type', type);
+    await page.setChecked('#column-primary-key', primaryKey);
+    if (references) {
+        await page.check('#column-foreign-key');
+        await page.selectOption('#references-table', references[0]);
+        await page.selectOption('#references-column', references[1]);
+    }
+    await page.click('#column-modal-save');
+}
+
+async function addUsersAndOrders() {
+    await addTable('users');
+    await addColumn('table_1', 'id', { primaryKey: true });
+    await addTable('orders');
+    await addColumn('table_2', 'user_id', { references: ['table_1', 'id'] });
+}
+
+async function importJson(schema) {
+    await page.click('#import-btn');
+    await page.fill('#import-data', typeof schema === 'string' ? schema : JSON.stringify(schema));
+    await page.click('#import-modal-import');
+}
+
+async function exportAs(format) {
+    await page.click('#export-btn');
+    await page.selectOption('#export-format', format);
+    const output = await page.inputValue('#export-output');
+    await page.click('#export-modal-close-btn');
+    return output;
+}
+
+const columnNames = tableId => page.locator(`#${tableId} .column-name`).allTextContents();
+
+test('CSV import creates a table with the file\'s columns', async () => {
+    await page.click('#import-file-btn');
+    const file = { name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('id,name\n1,Ann\n2,Bob\n') };
+    await page.setInputFiles('#import-file', file);
+    await page.waitForSelector('#data-preview tbody tr');
+    assert.equal(await page.locator('#data-preview tbody tr').count(), 2);
+
+    // Choosing a file again must not repeat its columns
+    await page.setInputFiles('#import-file', { ...file, name: 'again.csv' });
+    await page.waitForFunction(() => document.getElementById('table-name-from-file').value === 'again');
+    await page.waitForSelector('#import-progress', { state: 'hidden' });
+    await page.click('#import-file-modal-create');
+    assert.deepEqual(await columnNames('table_1'), ['id', 'name']);
+});
+
+test('Excel import creates a table with the sheet\'s columns', async () => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['id', 'name'], [1, 'Ann']]));
+    await page.click('#import-file-btn');
+    await page.setInputFiles('#import-file', {
+        name: 'people.xlsx',
+        mimeType: 'application/octet-stream',
+        buffer: XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
+    });
+    await page.waitForSelector('#data-preview tbody tr');
+    await page.click('#import-file-modal-create');
+    assert.deepEqual(await columnNames('table_1'), ['id', 'name']);
+});
+
+test('relationships are drawn as thin lines that meet the tables at any zoom', async () => {
+    await importJson({
+        tables: {
+            a: { name: 'orders', x: 50, y: 50, columns: [{ name: 'user_id', type: 'int', isForeignKey: true, references: { table: 'b', column: 'id' } }] },
+            b: { name: 'users', x: 500, y: 200, columns: [{ name: 'id', type: 'int' }] }
+        }
+    });
+    for (let i = 0; i < 5; i++) await page.click('#zoom-out');
+
+    const line = await page.evaluate(() => {
+        const path = document.querySelector('.relationship-line path');
+        const box = path.getBoundingClientRect();
+        return {
+            fill: getComputedStyle(path).fill,
+            left: box.left,
+            right: box.right,
+            sourceRight: document.getElementById('table_1').getBoundingClientRect().right,
+            targetLeft: document.getElementById('table_2').getBoundingClientRect().left
+        };
+    });
+    assert.equal(line.fill, 'none');
+    assert.ok(Math.abs(line.left - line.sourceRight) < 2, JSON.stringify(line));
+    assert.ok(Math.abs(line.right - line.targetLeft) < 2, JSON.stringify(line));
+});
+
+test('the schema is still there after a refresh', async () => {
+    await addUsersAndOrders();
+    const header = await page.locator('#table_2 .table-card-header span').boundingBox();
+    await page.mouse.move(header.x + 5, header.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(header.x + 305, header.y + 105);
+    await page.mouse.up();
+
+    const before = await exportAs('json');
+    await page.reload();
+    assert.equal(await exportAs('json'), before);
+    assert.equal(JSON.parse(before).tables.table_2.x, 350);
+    assert.equal(await page.locator('.relationship-line').count(), 1);
+
+    await page.click('#clear-btn');
+    await page.reload();
+    assert.equal(await page.locator('.table-card').count(), 0);
+});
+
+test('renaming a column updates the foreign keys on both ends', async () => {
+    await addUsersAndOrders();
+    for (const [tableId, name] of [['table_1', 'user_pk'], ['table_2', 'customer_id']]) {
+        await page.locator(`#${tableId} .column-item`).dispatchEvent('click');
+        await page.fill('#column-name', name);
+        await page.click('#column-modal-save');
+    }
+    assert.match(await exportAs('sql'), /FOREIGN KEY \("customer_id"\) REFERENCES "users" \("user_pk"\)/);
+
+    await page.locator('#table_2 .column-item').dispatchEvent('click');
+    assert.equal(await page.inputValue('#references-column'), 'user_pk');
+});
+
+test('deleting a table turns columns that referenced it into plain columns', async () => {
+    await addUsersAndOrders();
+    await page.locator('#table-list .delete-table-btn').first().click();
+    const { tables, relationships } = JSON.parse(await exportAs('json'));
+    assert.equal(tables.table_2.columns[0].isForeignKey, false);
+    assert.deepEqual(relationships, []);
+});
+
+test('varchar columns have an editable length', async () => {
+    await addTable('users');
+    await page.click('#table_1 .add-column-btn');
+    assert.equal(await page.isVisible('#column-length'), false);
+    await page.fill('#column-name', 'email');
+    await page.selectOption('#column-type', 'varchar');
+    await page.fill('#column-length', '0');
+    await page.click('#column-modal-save');
+    assert.match(dialogs[0], /length/);
+    await page.fill('#column-length', '120');
+    await page.click('#column-modal-save');
+    assert.match(await exportAs('sqlMysql'), /`email` varchar\(120\)/);
+});
+
+test('a table can\'t have two columns with the same name', async () => {
+    await addTable('users');
+    await addColumn('table_1', 'id');
+    await addColumn('table_1', 'ID');
+    assert.match(dialogs[0], /already has a column/);
+    assert.deepEqual(await columnNames('table_1'), ['id']);
+});
+
+test('Delete only removes the selected table when no dialog is open', async () => {
+    await addTable('users');
+    await page.click('#table_1 .table-card-header span');
+    await page.click('#table_1 .add-column-btn');
+    await page.press('#column-name', 'Delete');
+    assert.deepEqual(dialogs, []);
+
+    await page.click('#column-modal-cancel');
+    await page.keyboard.press('Delete');
+    assert.equal(dialogs.length, 1);
+    assert.equal(await page.locator('.table-card').count(), 0);
+});
+
+test('a bad import leaves the canvas alone', async () => {
+    await addTable('users');
+    for (const bad of ['not json', '{"tables":{"x":null}}']) {
+        await importJson(bad);
+        assert.match(dialogs.at(-1), /Error importing schema/);
+        await page.click('#import-modal-cancel');
+    }
+    assert.equal(await page.locator('.table-card').count(), 1);
+});
+
+test('foreign keys added after an import without relationships are all drawn', async () => {
+    await importJson({
+        tables: {
+            a: { name: 'users', columns: [{ name: 'id', type: 'int' }] },
+            b: { name: 'orders', x: 400, columns: [] }
+        }
+    });
+    await addColumn('table_2', 'buyer', { references: ['table_1', 'id'] });
+    await addColumn('table_2', 'seller', { references: ['table_1', 'id'] });
+    assert.equal(await page.locator('.relationship-line').count(), 2);
+});
+
+test('names and file contents are shown as text, not run as HTML', async () => {
+    const html = '<img src=x onerror="window.injected = true">';
+    await importJson({ tables: { a: { name: html, columns: [{ name: html, type: 'int' }] } } });
+    assert.deepEqual(await columnNames('table_1'), [html]);
+
+    await page.click('#import-file-btn');
+    const quoted = `"${html.replace(/"/g, '""')}"`;
+    await page.setInputFiles('#import-file', {
+        name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from(`${quoted},b\n${quoted},2\n`)
+    });
+    await page.waitForSelector('#data-preview tbody tr');
+    assert.equal(await page.locator('#canvas img, #table-list img, #import-file-modal img').count(), 0);
+    assert.equal(await page.evaluate(() => window.injected), undefined);
+});
+
+test('editing a column keeps an imported type that is not in the list', async () => {
+    await importJson({ tables: { a: { name: 'users', columns: [{ name: 'id', type: 'uuid' }] } } });
+    await page.click('#table_1 .column-item');
+    await page.fill('#column-name', 'user_id');
+    await page.click('#column-modal-save');
+    await page.reload();
+    assert.match(await exportAs('sql'), /"user_id" uuid/);
+});
