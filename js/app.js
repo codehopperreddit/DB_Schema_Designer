@@ -1,4 +1,7 @@
 document.addEventListener('DOMContentLoaded', function() {
+            // Where the current schema is kept between visits
+            const STORAGE_KEY = 'db-schema-designer.schema';
+
             // Main application state
             const app = {
                 tables: {},
@@ -15,6 +18,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 zoomLevel: 1,
                 canvasOffset: { x: 0, y: 0 },
                 tooltip: null,
+                autosaveFailed: false,
                 fileImport: {
                     file: null,
                     data: null,
@@ -54,6 +58,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const columnModalClose = document.getElementById('column-modal-close');
             const columnNameInput = document.getElementById('column-name');
             const columnTypeSelect = document.getElementById('column-type');
+            const columnLength = document.getElementById('column-length');
+            const columnLengthRow = document.getElementById('column-length-row');
             const columnPrimaryKey = document.getElementById('column-primary-key');
             const columnNotNull = document.getElementById('column-not-null');
             const columnForeignKey = document.getElementById('column-foreign-key');
@@ -89,6 +95,48 @@ document.addEventListener('DOMContentLoaded', function() {
             const importModalCancel = document.getElementById('import-modal-cancel');
             const importModalImport = document.getElementById('import-modal-import');
             const importData = document.getElementById('import-data');
+
+            // Make text safe to insert into HTML
+            function escapeHtml(value) {
+                return String(value).replace(/[&<>"']/g, char => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                })[char]);
+            }
+
+            // The current schema as JSON, used for both export and autosave
+            function schemaToJson() {
+                return JSON.stringify({
+                    tables: app.tables,
+                    relationships: app.relationships
+                }, null, 2);
+            }
+
+            // Keep the schema in this browser so a refresh doesn't lose it
+            function saveToBrowser() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, schemaToJson());
+                    app.autosaveFailed = false;
+                } catch (err) {
+                    console.error('Autosave failed:', err);
+                    // Only warn once, not on every change
+                    if (!app.autosaveFailed) {
+                        app.autosaveFailed = true;
+                        alert('Your changes could not be saved in this browser. Export the schema to keep your work.');
+                    }
+                }
+            }
+
+            // Load the schema from the last visit
+            function restoreFromBrowser() {
+                try {
+                    const saved = localStorage.getItem(STORAGE_KEY);
+                    if (saved) {
+                        loadSchema(Schema.normalizeSchema(JSON.parse(saved)));
+                    }
+                } catch (err) {
+                    console.error('Could not restore the saved schema:', err);
+                }
+            }
 
             // Initialize tooltip
             function initTooltip() {
@@ -134,6 +182,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 renderTable(id);
                 renderTableList();
+                saveToBrowser();
                 
                 return id;
             }
@@ -157,8 +206,46 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Remove from tables object
                 delete app.tables[tableId];
                 
+                // Columns that referenced this table are no longer foreign keys
+                clearReferences(ref => ref.table === tableId);
+                
                 // Update table list
                 renderTableList();
+                saveToBrowser();
+            }
+
+            // Turn foreign keys back into plain columns when their target is gone
+            function clearReferences(isGone) {
+                Object.values(app.tables).forEach(table => {
+                    table.columns.forEach(column => {
+                        if (column.references && isGone(column.references)) {
+                            column.isForeignKey = false;
+                            column.references = null;
+                            renderTable(table.id);
+                        }
+                    });
+                });
+            }
+
+            // Point relationships and foreign keys at a column's new name
+            function renameColumnReferences(tableId, oldName, newName) {
+                app.relationships.forEach(rel => {
+                    if (rel.sourceTable === tableId && rel.sourceColumn === oldName) {
+                        rel.sourceColumn = newName;
+                    }
+                    if (rel.targetTable === tableId && rel.targetColumn === oldName) {
+                        rel.targetColumn = newName;
+                    }
+                });
+                
+                Object.values(app.tables).forEach(table => {
+                    table.columns.forEach(column => {
+                        const ref = column.references;
+                        if (ref && ref.table === tableId && ref.column === oldName) {
+                            ref.column = newName;
+                        }
+                    });
+                });
             }
 
             // Add a column to a table
@@ -170,6 +257,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (column.isForeignKey && column.references) {
                     createRelationship(tableId, column.name, column.references.table, column.references.column);
                 }
+                
+                saveToBrowser();
             }
 
             // Update a column
@@ -189,11 +278,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Update column
                 table.columns[columnIndex] = updatedColumn;
                 
+                if (oldColumn.name !== updatedColumn.name) {
+                    renameColumnReferences(tableId, oldColumn.name, updatedColumn.name);
+                }
+                
                 // Handle relationship changes
                 if (foreignKeyChanged) {
                     // Remove any existing relationship for this column
                     app.relationships = app.relationships.filter(rel => {
-                        if (rel.sourceTable === tableId && rel.sourceColumn === oldColumn.name) {
+                        if (rel.sourceTable === tableId && rel.sourceColumn === updatedColumn.name) {
                             const lineEl = document.getElementById(`relationship-${rel.id}`);
                             if (lineEl) lineEl.remove();
                             return false;
@@ -213,6 +306,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 
                 renderTable(tableId);
+                saveToBrowser();
             }
 
             // Delete a column
@@ -233,7 +327,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Remove the column
                 table.columns.splice(columnIndex, 1);
+                clearReferences(ref => ref.table === tableId && ref.column === column.name);
                 renderTable(tableId);
+                saveToBrowser();
             }
 
             // Create a relationship between two tables
@@ -273,7 +369,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Generate HTML content
                 tableEl.innerHTML = `
                     <div class="table-card-header" style="background-color: ${table.color};">
-                        <span>${table.name}</span>
+                        <span>${escapeHtml(table.name)}</span>
                         <div class="table-list-item-actions">
                             <button class="edit-table-btn" data-id="${tableId}" title="Edit table">✏️</button>
                             <button class="delete-table-btn" data-id="${tableId}" title="Delete table">🗑️</button>
@@ -283,8 +379,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         <ul class="column-list">
                             ${table.columns.map((column, index) => `
                                 <li class="column-item" data-table-id="${tableId}" data-column-index="${index}">
-                                    <span class="column-name">${column.name}</span>
-                                    <span class="column-type">${column.type}</span>
+                                    <span class="column-name">${escapeHtml(column.name)}</span>
+                                    <span class="column-type">${escapeHtml(Schema.displayType(column))}</span>
                                     ${column.isPrimaryKey ? '<span class="column-icon primary-key" title="Primary Key">🔑</span>' : ''}
                                     ${column.isForeignKey ? '<span class="column-icon foreign-key" title="Foreign Key">🔗</span>' : ''}
                                     ${column.isNotNull ? '<span class="column-icon not-null" title="Not Null">*</span>' : ''}
@@ -340,7 +436,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                     
                     li.innerHTML = `
-                        <span>${table.name}</span>
+                        <span>${escapeHtml(table.name)}</span>
                         <div class="table-list-item-actions">
                             <button class="edit-table-btn" data-id="${table.id}" title="Edit table">✏️</button>
                             <button class="delete-table-btn" data-id="${table.id}" title="Delete table">🗑️</button>
@@ -385,7 +481,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (!relationshipEl) {
                     relationshipEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
                     relationshipEl.id = `relationship-${relationshipId}`;
-                    relationshipEl.className = 'relationship-line';
+                    // className is read-only on SVG elements
+                    relationshipEl.setAttribute('class', 'relationship-line');
                     relationshipEl.setAttribute('data-id', relationshipId);
                     canvas.appendChild(relationshipEl);
                     
@@ -400,14 +497,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 if (!sourceEl || !targetEl) return;
                 
-                const sourceRect = sourceEl.getBoundingClientRect();
-                const targetRect = targetEl.getBoundingClientRect();
-                const canvasRect = canvas.getBoundingClientRect();
-                
-                const sourceX = sourceTable.x + sourceRect.width;
-                const sourceY = sourceTable.y + sourceRect.height / 2;
+                // offsetWidth and offsetHeight ignore the zoom level, like the table coordinates
+                const sourceX = sourceTable.x + sourceEl.offsetWidth;
+                const sourceY = sourceTable.y + sourceEl.offsetHeight / 2;
                 const targetX = targetTable.x;
-                const targetY = targetTable.y + targetRect.height / 2;
+                const targetY = targetTable.y + targetEl.offsetHeight / 2;
                 
                 // Calculate path
                 const midX = (sourceX + targetX) / 2;
@@ -529,7 +623,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Handle end of table drag
             function handleTableDragEnd() {
-                app.isDragging = false;
+                if (app.isDragging) {
+                    app.isDragging = false;
+                    saveToBrowser();
+                }
             }
 
             // Open modal to create a new table
@@ -575,6 +672,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 tableNameInput.focus();
             }
 
+            // Only varchar columns have a length
+            function updateLengthVisibility() {
+                columnLengthRow.style.display = columnTypeSelect.value === 'varchar' ? 'block' : 'none';
+            }
+
             // Open modal to add a column
             function openAddColumnModal(tableId) {
                 app.editingTable = tableId;
@@ -584,6 +686,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnModalSave.textContent = 'Add Column';
                 columnNameInput.value = '';
                 columnTypeSelect.value = 'int';
+                columnLength.value = Schema.DEFAULT_VARCHAR_LENGTH;
+                updateLengthVisibility();
                 columnPrimaryKey.checked = false;
                 columnNotNull.checked = false;
                 columnForeignKey.checked = false;
@@ -618,7 +722,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnModalTitle.textContent = 'Edit Column';
                 columnModalSave.textContent = 'Update Column';
                 columnNameInput.value = column.name;
+                // Imported schemas can use types that aren't in the list
+                if (![...columnTypeSelect.options].some(option => option.value === column.type)) {
+                    columnTypeSelect.add(new Option(column.type, column.type));
+                }
                 columnTypeSelect.value = column.type;
+                columnLength.value = column.length || Schema.DEFAULT_VARCHAR_LENGTH;
+                updateLengthVisibility();
                 columnPrimaryKey.checked = column.isPrimaryKey;
                 columnNotNull.checked = column.isNotNull;
                 columnForeignKey.checked = column.isForeignKey;
@@ -697,6 +807,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     app.tables[app.editingTable].color = selectedColor;
                     renderTable(app.editingTable);
                     renderTableList();
+                    saveToBrowser();
                 } else {
                     // Create new table
                     createTable(name, 50, 50, selectedColor);
@@ -715,6 +826,19 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 if (!name) {
                     alert('Please enter a column name.');
+                    return;
+                }
+                
+                const siblings = app.tables[app.editingTable].columns;
+                const ignoreIndex = app.editingColumn === null ? -1 : app.editingColumn;
+                if (Schema.hasColumn(siblings, name, ignoreIndex)) {
+                    alert(`This table already has a column named "${name}".`);
+                    return;
+                }
+                
+                const length = Number(columnLength.value);
+                if (type === 'varchar' && !Schema.isValidLength(length)) {
+                    alert(`Please enter a length from 1 to ${Schema.MAX_VARCHAR_LENGTH}.`);
                     return;
                 }
                 
@@ -740,6 +864,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     isForeignKey,
                     references
                 };
+                
+                if (type === 'varchar') {
+                    column.length = length;
+                }
                 
                 if (app.editingColumn !== null) {
                     // Update existing column
@@ -818,12 +946,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         dynamicTyping: true,
                         skipEmptyLines: true,
                         complete: handleParsedData,
-                        error: handleParseError,
-                        step: function(results, parser) {
-                            // Update progress bar
-                            const progress = Math.min(100, Math.round((results.meta.cursor / file.size) * 100));
-                            fileProgressBar.style.width = `${progress}%`;
-                        }
+                        // No step callback: with one, Papa doesn't pass the rows to complete
+                        error: handleParseError
                     });
                 } else {
                     // Parse Excel
@@ -918,6 +1042,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 const columnTypes = {};
                 const headers = app.fileImport.headers;
                 const data = app.fileImport.data;
+                
+                // Start again if another file was already chosen
+                app.fileImport.columnSettings = [];
                 
                 headers.forEach(header => {
                     // Default to varchar
@@ -1015,7 +1142,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Create table header
                 let tableHtml = '<thead><tr>';
                 headers.forEach(header => {
-                    tableHtml += `<th>${header}</th>`;
+                    tableHtml += `<th>${escapeHtml(header)}</th>`;
                 });
                 tableHtml += '</tr></thead>';
                 
@@ -1025,7 +1152,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     tableHtml += '<tr>';
                     headers.forEach(header => {
                         const value = row[header];
-                        tableHtml += `<td>${value !== undefined && value !== null ? value : ''}</td>`;
+                        tableHtml += `<td>${value !== undefined && value !== null ? escapeHtml(value) : ''}</td>`;
                     });
                     tableHtml += '</tr>';
                 });
@@ -1051,7 +1178,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             <label for="include-column-${index}">Include</label>
                         </div>
                         <div class="column-name-input">
-                            <input type="text" id="column-name-${index}" value="${column.name}" placeholder="Column name">
+                            <input type="text" id="column-name-${index}" value="${escapeHtml(column.name)}" placeholder="Column name">
                         </div>
                         <div class="column-type-select">
                             <select id="column-type-${index}">
@@ -1120,6 +1247,35 @@ document.addEventListener('DOMContentLoaded', function() {
                     return;
                 }
                 
+                // Check the column names before creating anything
+                const columns = [];
+                for (const column of app.fileImport.columnSettings) {
+                    if (!column.include) continue;
+                    
+                    const name = column.name.trim();
+                    if (!name) {
+                        alert('Please enter a name for every included column.');
+                        return;
+                    }
+                    if (Schema.hasColumn(columns, name)) {
+                        alert(`Two columns are named "${name}". Please rename one of them.`);
+                        return;
+                    }
+                    
+                    const newColumn = {
+                        name,
+                        type: column.type,
+                        isPrimaryKey: column.isPrimaryKey,
+                        isNotNull: column.isNotNull,
+                        isForeignKey: false,
+                        references: null
+                    };
+                    if (column.type === 'varchar') {
+                        newColumn.length = Schema.DEFAULT_VARCHAR_LENGTH;
+                    }
+                    columns.push(newColumn);
+                }
+                
                 // Get selected color
                 let selectedColor = '#3498db';
                 importFileColorOptions.forEach(option => {
@@ -1132,18 +1288,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const tableId = createTable(tableName, 50, 50, selectedColor);
                 
                 // Add columns
-                app.fileImport.columnSettings.forEach(column => {
-                    if (column.include) {
-                        addColumn(tableId, {
-                            name: column.name,
-                            type: column.type,
-                            isPrimaryKey: column.isPrimaryKey,
-                            isNotNull: column.isNotNull,
-                            isForeignKey: false,
-                            references: null
-                        });
-                    }
-                });
+                columns.forEach(column => addColumn(tableId, column));
                 
                 // Close modal
                 importFileModal.style.display = 'none';
@@ -1158,57 +1303,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 let output = '';
                 
                 if (format === 'json') {
-                    // Export as JSON
-                    const schema = {
-                        tables: app.tables,
-                        relationships: app.relationships
-                    };
-                    output = JSON.stringify(schema, null, 2);
-                } else if (format === 'sql' || format === 'sqlMysql') {
-                    // Export as SQL
-                    const isPostgres = format === 'sql';
-                    const dialect = isPostgres ? 'PostgreSQL' : 'MySQL';
-                    
-                    output = `-- Database schema for ${dialect}\n\n`;
-                    
-                    // Create tables
-                    Object.values(app.tables).forEach(table => {
-                        output += `CREATE TABLE ${table.name} (\n`;
-                        
-                        // Columns
-                        const columnDefs = table.columns.map(col => {
-                            let colDef = `  ${col.name} ${col.type}`;
-                            
-                            if (col.isNotNull) {
-                                colDef += ' NOT NULL';
-                            }
-                            
-                            if (col.isPrimaryKey) {
-                                colDef += ' PRIMARY KEY';
-                            }
-                            
-                            return colDef;
-                        });
-                        
-                        output += columnDefs.join(',\n');
-                        output += '\n);\n\n';
-                    });
-                    
-                    // Add foreign key constraints
-                    app.relationships.forEach(rel => {
-                        const sourceTable = app.tables[rel.sourceTable];
-                        const targetTable = app.tables[rel.targetTable];
-                        
-                        if (sourceTable && targetTable) {
-                            if (isPostgres) {
-                                output += `ALTER TABLE ${sourceTable.name} ADD CONSTRAINT fk_${sourceTable.name}_${rel.sourceColumn} `;
-                            } else {
-                                output += `ALTER TABLE ${sourceTable.name} ADD `;
-                            }
-                            
-                            output += `FOREIGN KEY (${rel.sourceColumn}) REFERENCES ${targetTable.name}(${rel.targetColumn});\n`;
-                        }
-                    });
+                    output = schemaToJson();
+                } else {
+                    output = Schema.toSql(app, format === 'sqlMysql' ? 'mysql' : 'postgres');
                 }
                 
                 exportOutput.value = output;
@@ -1224,62 +1321,36 @@ document.addEventListener('DOMContentLoaded', function() {
                     return;
                 }
                 
+                let schema;
                 try {
-                    const schema = JSON.parse(json);
-                    
-                    if (!schema.tables || typeof schema.tables !== 'object') {
-                        throw new Error('Invalid schema format.');
-                    }
-                    
-                    // Clear existing tables and relationships
-                    clearCanvas();
-                    
-                    // Import tables
-                    for (const id in schema.tables) {
-                        const table = schema.tables[id];
-                        app.tables[id] = {
-                            id,
-                            name: table.name,
-                            x: table.x || 50,
-                            y: table.y || 50,
-                            color: table.color || '#3498db',
-                            columns: table.columns || []
-                        };
-                        renderTable(id);
-                    }
-                    
-                    // Import relationships
-                    if (Array.isArray(schema.relationships)) {
-                        schema.relationships.forEach(rel => {
-                            app.relationships.push({
-                                id: rel.id,
-                                sourceTable: rel.sourceTable,
-                                sourceColumn: rel.sourceColumn,
-                                targetTable: rel.targetTable,
-                                targetColumn: rel.targetColumn
-                            });
-                            renderRelationship(rel.id);
-                        });
-                    }
-                    
-                    // Update next IDs
-                    app.nextTableId = Math.max(
-                        ...Object.keys(app.tables)
-                            .filter(id => id.startsWith('table_'))
-                            .map(id => parseInt(id.substring(6))) || [0]
-                    ) + 1;
-                    
-                    app.nextRelationshipId = Math.max(
-                        ...app.relationships
-                            .filter(rel => rel.id.startsWith('relationship_'))
-                            .map(rel => parseInt(rel.id.substring(13))) || [0]
-                    ) + 1;
-                    
-                    renderTableList();
-                    importModal.style.display = 'none';
+                    // Check the whole file before replacing what's on the canvas
+                    schema = Schema.normalizeSchema(JSON.parse(json));
                 } catch (err) {
                     alert('Error importing schema: ' + err.message);
+                    return;
                 }
+                
+                loadSchema(schema);
+                saveToBrowser();
+                importModal.style.display = 'none';
+                
+                if (schema.warnings.length > 0) {
+                    alert('Some foreign keys could not be imported:\n\n' + schema.warnings.join('\n'));
+                }
+            }
+
+            // Replace the canvas with a schema from Schema.normalizeSchema
+            function loadSchema(schema) {
+                clearCanvas();
+                
+                app.tables = schema.tables;
+                app.relationships = schema.relationships;
+                app.nextTableId = Object.keys(app.tables).length + 1;
+                app.nextRelationshipId = app.relationships.length + 1;
+                
+                // Rendering a table also draws the relationships whose tables are both on the canvas
+                Object.keys(app.tables).forEach(renderTable);
+                renderTableList();
             }
 
             // Clear canvas
@@ -1334,6 +1405,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 clearBtn.addEventListener('click', () => {
                     if (confirm('Are you sure you want to clear the canvas? This will delete all tables and relationships.')) {
                         clearCanvas();
+                        saveToBrowser();
                     }
                 });
                 
@@ -1353,6 +1425,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnModalSave.addEventListener('click', saveColumn);
                 columnModalCancel.addEventListener('click', () => { columnModal.style.display = 'none'; });
                 columnModalClose.addEventListener('click', () => { columnModal.style.display = 'none'; });
+                
+                columnTypeSelect.addEventListener('change', updateLengthVisibility);
                 
                 columnForeignKey.addEventListener('change', () => {
                     foreignKeyOptions.style.display = columnForeignKey.checked ? 'block' : 'none';
@@ -1433,7 +1507,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 document.addEventListener('keydown', (event) => {
                     // Delete selected items
                     if (event.key === 'Delete') {
-                        if (app.selectedTable) {
+                        // Leave the key alone while a dialog is open or text is being edited
+                        const dialogOpen = [tableModal, columnModal, importFileModal, exportModal, importModal]
+                            .some(modal => modal.style.display !== 'none');
+                        const isEditing = event.target.closest('input, textarea, select');
+                        
+                        if (app.selectedTable && !dialogOpen && !isEditing) {
                             const tableId = app.selectedTable;
                             const table = app.tables[tableId];
                             if (confirm(`Are you sure you want to delete the table "${table.name}"?`)) {
@@ -1455,4 +1534,5 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Initialize the app
             init();
+            restoreFromBrowser();
         });

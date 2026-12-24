@@ -11,7 +11,8 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Create relationships: Establish foreign key relationships between tables with visual connections
 - Drag and position: Arrange your schema visually by dragging tables
 - Color coding: Assign different colors to tables for better organization
-- Export/Import: Save your work as and reload it later
+- Autosave: Your schema is kept in this browser, so a refresh doesn't lose it
+- Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL or MySQL
 - Zoom controls: Adjust the canvas view for better visibility
 
 # How to Use
@@ -51,3 +52,17 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 
 - Set a custom table name (defaults to the filename)
 - Choose a color for your new table
+
+# Development
+
+The app is a static site: open `index.html` or serve the folder. There is no build step.
+
+To run the tests (Node.js 22):
+
+```
+npm install
+npx playwright install chromium
+npm test
+```
+
+To also run the exported SQL on real databases, set `POSTGRES_URL` and `MYSQL_URL` to empty test databases.
