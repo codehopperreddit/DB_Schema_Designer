@@ -11,7 +11,10 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Create relationships: Establish foreign key relationships between tables with visual connections
 - Drag and position: Arrange your schema visually by dragging tables
 - Color coding: Assign different colors to tables for better organization
-- Autosave: Your schema is kept in this browser, so a refresh doesn't lose it
+- Autosave: Your work is kept in this browser, so a refresh doesn't lose it
+- Projects: Keep several named schemas and switch between them
+- Backups: Older versions are kept while you edit and before an import or clear, and can be restored
+- Share links: Send a schema as a link. It is packed into the link itself, so nothing is uploaded
 - Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL or MySQL
 - Zoom controls: Adjust the canvas view for better visibility
 
@@ -22,6 +25,9 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Create relationships by marking columns as foreign keys
 - Arrange your schema by dragging tables around the canvas
 - Export your work using the Export button 
+- Rename the project at the top of the sidebar, and use Projects to start or open another
+
+Projects and backups stay in one browser on one device. Export a project as JSON to keep a copy elsewhere.
 
 # Standout Features: 
 
