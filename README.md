@@ -12,7 +12,11 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Drag and position: Arrange your schema visually by dragging tables
 - Color coding: Assign different colors to tables for better organization
 - Autosave: Your schema is kept in this browser, so a refresh doesn't lose it
-- Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL or MySQL
+- Undo and redo: Step back and forward through your changes, with Ctrl+Z and Ctrl+Shift+Z
+- Templates: Start from an online shop, a blog or a booking system
+- Export: Save your work as JSON or [DBML](https://dbml.dbdiagram.io/docs), or export SQL for PostgreSQL or MySQL
+- Import: Paste JSON, DBML or SQL. SQL can come from PostgreSQL, MySQL, SQLite or SQL Server, including database dumps
+- AI help: Copy a prompt for any AI assistant and paste its answer back. The page itself sends nothing
 - Zoom controls: Adjust the canvas view for better visibility
 
 # How to Use

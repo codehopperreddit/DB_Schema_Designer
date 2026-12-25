@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { toSql } = require('../js/schema.js');
+const SchemaImport = require('../js/schema-import.js');
+const Templates = require('../js/templates.js');
 const sampleSchema = require('./sample-schema.js');
 
 const FOREIGN_KEYS = `SELECT COUNT(*) AS total FROM information_schema.table_constraints
@@ -18,6 +20,12 @@ test('PostgreSQL accepts the exported schema', { skip: !process.env.POSTGRES_URL
         const { rows } = await client.query(`${FOREIGN_KEYS} current_schema()`);
         assert.equal(Number(rows[0].total), 2);
         await client.query('ROLLBACK');
+
+        for (const template of Templates) {
+            await client.query('BEGIN');
+            await client.query(toSql(SchemaImport.parse(template.dbml), 'postgres'));
+            await client.query('ROLLBACK');
+        }
     } finally {
         await client.end();
     }
@@ -30,6 +38,13 @@ test('MySQL accepts the exported schema', { skip: !process.env.MYSQL_URL }, asyn
         await connection.query(toSql(sampleSchema(), 'mysql'));
         const [rows] = await connection.query(`${FOREIGN_KEYS} DATABASE()`);
         assert.equal(Number(rows[0].total), 2);
+
+        for (const template of Templates) {
+            const schema = SchemaImport.parse(template.dbml);
+            const names = Object.values(schema.tables).map(table => `\`${table.name}\``);
+            await connection.query(toSql(schema, 'mysql'));
+            await connection.query(`SET FOREIGN_KEY_CHECKS = 0; DROP TABLE ${names.join(', ')}; SET FOREIGN_KEY_CHECKS = 1;`);
+        }
     } finally {
         // MySQL can't roll back CREATE TABLE
         await connection.query(

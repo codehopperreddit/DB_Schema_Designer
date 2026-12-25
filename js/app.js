@@ -19,6 +19,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 canvasOffset: { x: 0, y: 0 },
                 tooltip: null,
                 autosaveFailed: false,
+                history: SchemaHistory.create(),
+                historyPending: false,
                 fileImport: {
                     file: null,
                     data: null,
@@ -38,6 +40,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const exportBtn = document.getElementById('export-btn');
             const importBtn = document.getElementById('import-btn');
             const clearBtn = document.getElementById('clear-btn');
+            const undoBtn = document.getElementById('undo-btn');
+            const redoBtn = document.getElementById('redo-btn');
+            const templatesBtn = document.getElementById('templates-btn');
             const zoomInBtn = document.getElementById('zoom-in');
             const zoomOutBtn = document.getElementById('zoom-out');
             const zoomLevelEl = document.getElementById('zoom-level');
@@ -95,6 +100,15 @@ document.addEventListener('DOMContentLoaded', function() {
             const importModalCancel = document.getElementById('import-modal-cancel');
             const importModalImport = document.getElementById('import-modal-import');
             const importData = document.getElementById('import-data');
+            const aiDescription = document.getElementById('ai-description');
+            const aiIncludeSchema = document.getElementById('ai-include-schema');
+            const aiIncludeSchemaRow = document.getElementById('ai-include-schema-row');
+            const aiCopyPrompt = document.getElementById('ai-copy-prompt');
+
+            const templatesModal = document.getElementById('templates-modal');
+            const templatesModalClose = document.getElementById('templates-modal-close');
+            const templatesModalCancel = document.getElementById('templates-modal-cancel');
+            const templateList = document.getElementById('template-list');
 
             // Make text safe to insert into HTML
             function escapeHtml(value) {
@@ -113,6 +127,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Keep the schema in this browser so a refresh doesn't lose it
             function saveToBrowser() {
+                recordHistory();
                 try {
                     localStorage.setItem(STORAGE_KEY, schemaToJson());
                     app.autosaveFailed = false;
@@ -124,6 +139,37 @@ document.addEventListener('DOMContentLoaded', function() {
                         alert('Your changes could not be saved in this browser. Export the schema to keep your work.');
                     }
                 }
+            }
+
+            // Add an undo step. One action can save several times, such as a file import that adds
+            // many columns, so wait until it has finished and record it once.
+            function recordHistory() {
+                if (app.historyPending) return;
+                app.historyPending = true;
+                queueMicrotask(() => {
+                    app.historyPending = false;
+                    app.history.record(schemaToJson());
+                    updateHistoryButtons();
+                });
+            }
+
+            // Start again without undo steps, after opening a different schema
+            function resetHistory() {
+                app.history.reset(schemaToJson());
+                updateHistoryButtons();
+            }
+
+            function updateHistoryButtons() {
+                undoBtn.disabled = !app.history.canUndo();
+                redoBtn.disabled = !app.history.canRedo();
+            }
+
+            // Show a state from the history. Does nothing when there is none.
+            function showHistoryState(state) {
+                if (state === null) return;
+                loadSchema(Schema.normalizeSchema(JSON.parse(state)));
+                app.history.replaceCurrent(schemaToJson());
+                saveToBrowser();
             }
 
             // Load the schema from the last visit
@@ -1304,6 +1350,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 if (format === 'json') {
                     output = schemaToJson();
+                } else if (format === 'dbml') {
+                    output = Dbml.fromSchema(app, Schema.displayType);
                 } else {
                     output = Schema.toSql(app, format === 'sqlMysql' ? 'mysql' : 'postgres');
                 }
@@ -1324,7 +1372,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 let schema;
                 try {
                     // Check the whole file before replacing what's on the canvas
-                    schema = Schema.normalizeSchema(JSON.parse(json));
+                    schema = SchemaImport.parse(json, app.tables);
                 } catch (err) {
                     alert('Error importing schema: ' + err.message);
                     return;
@@ -1335,8 +1383,63 @@ document.addEventListener('DOMContentLoaded', function() {
                 importModal.style.display = 'none';
                 
                 if (schema.warnings.length > 0) {
-                    alert('Some foreign keys could not be imported:\n\n' + schema.warnings.join('\n'));
+                    showImportWarnings(schema.warnings);
                 }
+            }
+
+            // A large SQL file can have more warnings than fit in a message
+            function showImportWarnings(warnings) {
+                const shown = warnings.slice(0, 15);
+                if (warnings.length > shown.length) {
+                    shown.push(`And ${warnings.length - shown.length} more.`);
+                }
+                alert('The schema was imported, with these differences:\n\n' + shown.join('\n'));
+            }
+
+            // Copy a prompt for an AI assistant. Its answer can be pasted into the import dialog.
+            async function copyAiPrompt() {
+                const description = aiDescription.value.trim();
+                if (!description) {
+                    alert('Please describe what the database is for.');
+                    aiDescription.focus();
+                    return;
+                }
+                const includeSchema = aiIncludeSchema.checked && Object.keys(app.tables).length > 0;
+                const prompt = AiPrompt.create(description, includeSchema ? Schema.toSql(app, 'postgres') : '');
+                try {
+                    await navigator.clipboard.writeText(prompt);
+                    aiCopyPrompt.textContent = 'Copied. Paste the answer below.';
+                    setTimeout(() => { aiCopyPrompt.textContent = 'Copy prompt for your AI'; }, 4000);
+                } catch (err) {
+                    // Without clipboard access, show the prompt so it can be copied by hand
+                    importData.value = prompt;
+                    importData.select();
+                    alert('The prompt could not be copied. It is selected in the box, so you can copy it yourself.');
+                }
+            }
+
+            function renderTemplates() {
+                Templates.forEach(template => {
+                    const button = document.createElement('button');
+                    button.className = 'template-option';
+                    const name = document.createElement('strong');
+                    name.textContent = template.name;
+                    const description = document.createElement('span');
+                    description.textContent = template.description;
+                    button.append(name, description);
+                    button.addEventListener('click', () => openTemplate(template));
+                    templateList.appendChild(button);
+                });
+            }
+
+            function openTemplate(template) {
+                if (Object.keys(app.tables).length > 0 &&
+                    !confirm(`Replace the tables on the canvas with "${template.name}"? You can undo this.`)) {
+                    return;
+                }
+                loadSchema(SchemaImport.parse(template.dbml));
+                saveToBrowser();
+                templatesModal.style.display = 'none';
             }
 
             // Replace the canvas with a schema from Schema.normalizeSchema
@@ -1400,6 +1503,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 exportBtn.addEventListener('click', exportSchema);
                 importBtn.addEventListener('click', () => {
                     importData.value = '';
+                    const isEmpty = Object.keys(app.tables).length === 0;
+                    aiIncludeSchemaRow.style.display = isEmpty ? 'none' : 'flex';
                     importModal.style.display = 'flex';
                 });
                 clearBtn.addEventListener('click', () => {
@@ -1408,6 +1513,16 @@ document.addEventListener('DOMContentLoaded', function() {
                         saveToBrowser();
                     }
                 });
+                
+                undoBtn.addEventListener('click', () => showHistoryState(app.history.undo()));
+                redoBtn.addEventListener('click', () => showHistoryState(app.history.redo()));
+                
+                // Templates modal
+                renderTemplates();
+                templatesBtn.addEventListener('click', () => { templatesModal.style.display = 'flex'; });
+                templatesModalClose.addEventListener('click', () => { templatesModal.style.display = 'none'; });
+                templatesModalCancel.addEventListener('click', () => { templatesModal.style.display = 'none'; });
+                aiCopyPrompt.addEventListener('click', copyAiPrompt);
                 
                 // Table modal
                 tableModalSave.addEventListener('click', saveTable);
@@ -1460,7 +1575,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 exportDownload.addEventListener('click', () => {
                     const format = exportFormat.value;
-                    const extension = format.startsWith('sql') ? 'sql' : 'json';
+                    const extension = format.startsWith('sql') ? 'sql' : format;
                     const blob = new Blob([exportOutput.value], { type: 'text/plain' });
                     const a = document.createElement('a');
                     a.href = URL.createObjectURL(blob);
@@ -1505,13 +1620,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Keyboard shortcuts
                 document.addEventListener('keydown', (event) => {
+                    // Leave the keys alone while a dialog is open or text is being edited
+                    const dialogOpen = [tableModal, columnModal, importFileModal, exportModal, importModal, templatesModal]
+                        .some(modal => modal.style.display !== 'none');
+                    const isEditing = event.target.closest('input, textarea, select');
+                    
+                    // Undo with Ctrl+Z, redo with Ctrl+Shift+Z or Ctrl+Y. Macs use Cmd.
+                    const key = event.key.toLowerCase();
+                    const isRedo = key === 'y' || (key === 'z' && event.shiftKey);
+                    if ((event.ctrlKey || event.metaKey) && (isRedo || key === 'z') && !dialogOpen && !isEditing) {
+                        event.preventDefault();
+                        // Wait for a drag to end, because undo replaces the table being dragged
+                        if (!app.isDragging) {
+                            showHistoryState(isRedo ? app.history.redo() : app.history.undo());
+                        }
+                    }
+                    
                     // Delete selected items
                     if (event.key === 'Delete') {
-                        // Leave the key alone while a dialog is open or text is being edited
-                        const dialogOpen = [tableModal, columnModal, importFileModal, exportModal, importModal]
-                            .some(modal => modal.style.display !== 'none');
-                        const isEditing = event.target.closest('input, textarea, select');
-                        
                         if (app.selectedTable && !dialogOpen && !isEditing) {
                             const tableId = app.selectedTable;
                             const table = app.tables[tableId];
@@ -1528,6 +1654,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         importFileModal.style.display = 'none';
                         exportModal.style.display = 'none';
                         importModal.style.display = 'none';
+                        templatesModal.style.display = 'none';
                     }
                 });
             }
@@ -1535,4 +1662,5 @@ document.addEventListener('DOMContentLoaded', function() {
             // Initialize the app
             init();
             restoreFromBrowser();
-        });
+            resetHistory();
+        });

@@ -69,6 +69,11 @@
             background-color: #2980b9;
         }
 
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
         .btn-success {
             background-color: var(--secondary-color);
         }
@@ -551,6 +556,37 @@
         .color-7 { background-color: #34495e; }
         .color-8 { background-color: #e67e22; }
 
+        .template-option {
+            display: block;
+            width: 100%;
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            background: none;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .template-option:hover {
+            border-color: var(--primary-color);
+        }
+
+        .template-option strong {
+            display: block;
+            margin-bottom: 3px;
+        }
+
+        .ai-prompt {
+            padding-bottom: 15px;
+            margin-bottom: 15px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .ai-prompt .btn {
+            margin-top: 10px;
+        }
+
         /* Tooltip */
         .tooltip {
             position: absolute;
@@ -575,7 +611,10 @@
     <div class="toolbar">
         <h1>DB Schema Designer</h1>
         <div class="toolbar-actions">
+            <button id="undo-btn" class="btn" title="Undo (Ctrl+Z)" disabled>Undo</button>
+            <button id="redo-btn" class="btn" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
             <button id="new-table-btn" class="btn btn-success">New Table</button>
+            <button id="templates-btn" class="btn">Templates</button>
             <button id="import-file-btn" class="btn btn-warning">Import CSV/Excel</button>
             <button id="export-btn" class="btn">Export Schema</button>
             <button id="import-btn" class="btn">Import Schema</button>
@@ -780,6 +819,7 @@
                         <option value="json">JSON</option>
                         <option value="sql">SQL (PostgreSQL)</option>
                         <option value="sqlMysql">SQL (MySQL)</option>
+                        <option value="dbml">DBML (dbdiagram.io)</option>
                     </select>
                 </div>
                 <div class="form-row">
@@ -803,8 +843,19 @@
                 <button class="modal-close" id="import-modal-close">&times;</button>
             </div>
             <div class="modal-body">
+                <div class="ai-prompt">
+                    <div class="form-row">
+                        <label for="ai-description">Describe what you need, and get the SQL from ChatGPT, Claude or another AI</label>
+                        <input type="text" id="ai-description" placeholder="e.g. a library with members, books and loans">
+                    </div>
+                    <div class="form-check" id="ai-include-schema-row">
+                        <input type="checkbox" id="ai-include-schema" checked>
+                        <label for="ai-include-schema">Include the tables on the canvas, so the AI can change them</label>
+                    </div>
+                    <button class="btn" id="ai-copy-prompt">Copy prompt for your AI</button>
+                </div>
                 <div class="form-row">
-                    <label for="import-data">Paste JSON Schema</label>
+                    <label for="import-data">Paste SQL (CREATE TABLE), DBML or JSON. It replaces the tables on the canvas.</label>
                     <textarea id="import-data" style="width: 100%; height: 300px; font-family: monospace; padding: 10px;"></textarea>
                 </div>
             </div>
@@ -815,10 +866,32 @@
         </div>
     </div>
 
+    <!-- Modal for starting from a template -->
+    <div class="modal-backdrop" id="templates-modal" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>Start from a template</h2>
+                <button class="modal-close" id="templates-modal-close">&times;</button>
+            </div>
+            <div class="modal-body" id="template-list">
+                <!-- Templates will be listed here -->
+            </div>
+            <div class="modal-footer">
+                <button class="btn" id="templates-modal-cancel">Cancel</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Script -->
     <script src="vendor/papaparse-5.7.2.min.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script src="js/schema.js"></script>
+    <script src="js/history.js"></script>
+    <script src="js/sql-parser.js"></script>
+    <script src="js/dbml.js"></script>
+    <script src="js/schema-import.js"></script>
+    <script src="js/templates.js"></script>
+    <script src="js/ai-prompt.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

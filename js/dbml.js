@@ -177,7 +177,7 @@
                 }
                 expect(')');
             }
-            if (isSymbol('[') && (isSymbol(']', 1) || isSymbol(']', 2))) {
+            if (isSymbol('[') && (isSymbol(']', 1) || /^\d+$/.test(peek(1).text))) {
                 type.isArray = true;
                 while (!isSymbol(']')) index++;
                 index++;

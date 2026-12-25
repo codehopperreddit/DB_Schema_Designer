@@ -442,14 +442,15 @@
             splitByComma(reader.group()).forEach(tokens => {
                 const isKeyword = tokens[0].type === 'word' &&
                     /^(constraint|primary|foreign|unique|key|index|check|exclude|fulltext|spatial)$/i.test(tokens[0].text);
-                if (isKeyword) constraints.push(tokens);
+                if (isKeyword) constraints.push({ tokens, position: table.columns.length + constraints.length });
                 else if (/^like$/i.test(tokens[0].text) && tokens[0].type === 'word') skip('LIKE clause');
                 else table.columns.push(parseColumn(new Reader(tokens), table));
             });
-            constraints.forEach(tokens => {
-                if (!parseConstraint(new Reader(tokens), table)) {
-                    table.columns.push(parseColumn(new Reader(tokens), table));
-                }
+            let keys = 0;
+            constraints.forEach(({ tokens, position }) => {
+                if (parseConstraint(new Reader(tokens), table)) keys++;
+                // It was a column after all, so put it back where it was written
+                else table.columns.splice(position - keys, 0, parseColumn(new Reader(tokens), table));
             });
         }
 

@@ -267,3 +267,89 @@ test('editing a column keeps an imported type that is not in the list', async ()
     await page.reload();
     assert.match(await exportAs('sql'), /"user_id" uuid/);
 });
+
+test('undo and redo step through changes, one step per action', async () => {
+    assert.equal(await page.isDisabled('#undo-btn'), true);
+    await addUsersAndOrders();
+    await page.click('#import-file-btn');
+    await page.setInputFiles('#import-file', { name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('id,name,age\n1,Ann,3\n') });
+    await page.waitForSelector('#data-preview tbody tr');
+    await page.click('#import-file-modal-create');
+    const full = await exportAs('sql');
+
+    // The whole file import is one step
+    await page.click('#undo-btn');
+    assert.equal(await page.locator('.table-card').count(), 2);
+    await page.keyboard.press('Control+z');
+    assert.equal(await page.locator('.relationship-line').count(), 0);
+    assert.deepEqual(await columnNames('table_2'), []);
+
+    await page.keyboard.press('Control+Shift+z');
+    await page.keyboard.press('Control+y');
+    assert.equal(await exportAs('sql'), full);
+    assert.equal(await page.isDisabled('#redo-btn'), true);
+});
+
+test('undo brings back a cleared canvas, and is saved', async () => {
+    await addUsersAndOrders();
+    await page.click('#clear-btn');
+    await page.click('#undo-btn');
+    assert.equal(await page.locator('.relationship-line').count(), 1);
+    await page.reload();
+    assert.deepEqual(await columnNames('table_2'), ['user_id']);
+    assert.equal(await page.isDisabled('#undo-btn'), true);
+});
+
+test('changes after an undo keep working and remove the redo steps', async () => {
+    await addUsersAndOrders();
+    await page.locator('#table-list .delete-table-btn').first().click();
+    await page.click('#undo-btn');
+    await addTable('extra');
+    assert.equal(await page.isDisabled('#redo-btn'), true);
+    assert.deepEqual(await page.locator('.table-card-header span').allTextContents(), ['users', 'orders', 'extra']);
+});
+
+test('Ctrl+Z in a text box does not undo the schema', async () => {
+    await addTable('users');
+    await page.click('#table_1 .add-column-btn');
+    await page.fill('#column-name', 'abc');
+    await page.press('#column-name', 'Control+z');
+    assert.equal(await page.locator('.table-card').count(), 1);
+});
+
+test('SQL and DBML can be imported, and exported as DBML', async () => {
+    await importJson('CREATE TABLE users (id int PRIMARY KEY); CREATE TABLE orders (user_id int REFERENCES users);');
+    assert.deepEqual(dialogs, []);
+    assert.equal(await page.locator('.relationship-line').count(), 1);
+    const dbml = await exportAs('dbml');
+    assert.match(dbml, /Ref: orders\.user_id > users\.id/);
+    await importJson(dbml);
+    assert.equal(await exportAs('dbml'), dbml);
+
+    await importJson('CREATE TABLE a (id int CHECK (id > 0));');
+    assert.match(dialogs.at(-1), /CHECK rule/);
+});
+
+test('a template fills the canvas and asks before replacing tables', async () => {
+    await page.click('#templates-btn');
+    await page.click('.template-option:has-text("Blog")');
+    assert.deepEqual(dialogs, []);
+    assert.equal(await page.locator('.table-card').count(), 5);
+    await page.click('#templates-btn');
+    await page.click('.template-option:has-text("Online shop")');
+    assert.match(dialogs[0], /Replace/);
+    assert.equal(await page.locator('.table-card').count(), 6);
+});
+
+test('the AI prompt is copied with the tables on the canvas', async () => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await addTable('users');
+    await page.click('#import-btn');
+    await page.click('#ai-copy-prompt');
+    assert.match(dialogs[0], /describe/);
+    await page.fill('#ai-description', 'add orders');
+    await page.click('#ai-copy-prompt');
+    await page.waitForFunction(() => /Copied/.test(document.getElementById('ai-copy-prompt').textContent));
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(prompt, /add orders[\s\S]*CREATE TABLE "users"/);
+});
