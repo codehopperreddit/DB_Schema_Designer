@@ -6,13 +6,43 @@
     <title>DB Schema Designer</title>
     <style>
         :root {
-            --primary-color: #3498db;
-            --secondary-color: #2ecc71;
-            --dark-color: #34495e;
-            --light-color: #ecf0f1;
-            --danger-color: #e74c3c;
-            --warning-color: #f39c12;
-            --info-color: #1abc9c;
+            color-scheme: light;
+            --primary-color: #1f6fa8;
+            --success-color: #1a7f45;
+            --success-hover: #14663a;
+            --danger-color: #c0392b;
+            --key-color: #a35f00;
+            --link-color: #0b7a66;
+            --toolbar-color: #34495e;
+            --page-color: #f5f5f5;
+            --grid-color: #ddd;
+            --surface-color: #ffffff;
+            --surface-hover: #f1f4f6;
+            --selected-color: #e3f2fd;
+            --text-color: #1f2933;
+            --muted-color: #5f6b76;
+            --border-color: #e3e6e9;
+            --field-border: #87919b;
+            --line-color: #505050;
+        }
+
+        [data-theme="dark"] {
+            color-scheme: dark;
+            --primary-color: #6cb6ea;
+            --danger-color: #ff8f82;
+            --key-color: #f0b04a;
+            --link-color: #4fd1b5;
+            --toolbar-color: #1b2631;
+            --page-color: #12181e;
+            --grid-color: #1e2730;
+            --surface-color: #1f2933;
+            --surface-hover: #2a3743;
+            --selected-color: #24435c;
+            --text-color: #e6ebef;
+            --muted-color: #a9b5c0;
+            --border-color: #35424f;
+            --field-border: #7b8996;
+            --line-color: #a9b5c0;
         }
 
         * {
@@ -23,7 +53,8 @@
         body {
             margin: 0;
             padding: 0;
-            background-color: #f5f5f5;
+            background-color: var(--page-color);
+            color: var(--text-color);
             overflow: hidden;
         }
 
@@ -33,7 +64,7 @@
             left: 0;
             right: 0;
             height: 50px;
-            background-color: var(--dark-color);
+            background-color: var(--toolbar-color);
             color: white;
             display: flex;
             align-items: center;
@@ -55,10 +86,10 @@
         }
 
         .btn {
-            background-color: var(--primary-color);
-            color: white;
-            border: none;
-            padding: 8px 15px;
+            background-color: var(--surface-color);
+            color: var(--text-color);
+            border: 1px solid var(--field-border);
+            padding: 7px 14px;
             border-radius: 4px;
             cursor: pointer;
             font-size: 0.9rem;
@@ -66,31 +97,27 @@
         }
 
         .btn:hover {
-            background-color: #2980b9;
+            background-color: var(--surface-hover);
         }
 
-        .btn-success {
-            background-color: var(--secondary-color);
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
 
-        .btn-success:hover {
-            background-color: #27ae60;
+        /* The main action */
+        .btn-success, .btn-success:hover {
+            background-color: var(--success-color);
+            border-color: var(--success-color);
+            color: white;
+        }
+
+        .btn-success:hover:not(:disabled) {
+            background-color: var(--success-hover);
         }
 
         .btn-danger {
-            background-color: var(--danger-color);
-        }
-
-        .btn-danger:hover {
-            background-color: #c0392b;
-        }
-
-        .btn-warning {
-            background-color: var(--warning-color);
-        }
-
-        .btn-warning:hover {
-            background-color: #e67e22;
+            color: var(--danger-color);
         }
 
         .sidebar {
@@ -99,7 +126,7 @@
             left: 0;
             bottom: 0;
             width: 250px;
-            background-color: white;
+            background-color: var(--surface-color);
             overflow-y: auto;
             box-shadow: 2px 0 5px rgba(0, 0, 0, 0.1);
             z-index: 900;
@@ -113,7 +140,7 @@
 
         .table-list-item {
             padding: 12px 20px;
-            border-bottom: 1px solid #eee;
+            border-bottom: 1px solid var(--border-color);
             cursor: pointer;
             transition: background-color 0.2s;
             display: flex;
@@ -122,11 +149,11 @@
         }
 
         .table-list-item:hover {
-            background-color: #f9f9f9;
+            background-color: var(--surface-hover);
         }
 
         .table-list-item.active {
-            background-color: #e3f2fd;
+            background-color: var(--selected-color);
             border-left: 4px solid var(--primary-color);
         }
 
@@ -140,12 +167,12 @@
             border: none;
             font-size: 14px;
             cursor: pointer;
-            color: #777;
+            color: var(--muted-color);
             padding: 2px;
         }
 
         .table-list-item-actions button:hover {
-            color: var(--dark-color);
+            color: var(--text-color);
         }
 
         .canvas-container {
@@ -155,10 +182,10 @@
             right: 0;
             bottom: 0;
             overflow: auto;
-            background-color: #f5f5f5;
+            background-color: var(--page-color);
             background-image: 
-                linear-gradient(#ddd 1px, transparent 1px), 
-                linear-gradient(90deg, #ddd 1px, transparent 1px);
+                linear-gradient(var(--grid-color) 1px, transparent 1px), 
+                linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
             background-size: 20px 20px;
         }
 
@@ -170,7 +197,7 @@
 
         .table-card {
             position: absolute;
-            background-color: white;
+            background-color: var(--surface-color);
             border-radius: 6px;
             box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
             min-width: 200px;
@@ -203,7 +230,7 @@
 
         .column-item {
             padding: 8px 15px;
-            border-bottom: 1px solid #eee;
+            border-bottom: 1px solid var(--border-color);
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -218,7 +245,7 @@
         }
 
         .column-type {
-            color: #777;
+            color: var(--muted-color);
             font-size: 0.85rem;
             margin-left: auto;
             margin-right: 10px;
@@ -227,16 +254,16 @@
         .column-icon {
             width: 16px;
             text-align: center;
-            color: #aaa;
+            color: var(--muted-color);
             font-size: 0.8rem;
         }
 
         .primary-key {
-            color: var(--warning-color);
+            color: var(--key-color);
         }
 
         .foreign-key {
-            color: var(--info-color);
+            color: var(--link-color);
         }
 
         .not-null {
@@ -245,14 +272,14 @@
 
         .table-card-footer {
             padding: 8px 15px;
-            border-top: 1px solid #eee;
+            border-top: 1px solid var(--border-color);
             display: flex;
             justify-content: center;
         }
 
         .column-form {
             padding: 15px;
-            border-bottom: 1px solid #eee;
+            border-bottom: 1px solid var(--border-color);
         }
 
         .form-row {
@@ -263,13 +290,13 @@
             display: block;
             margin-bottom: 3px;
             font-size: 0.85rem;
-            color: #666;
+            color: var(--muted-color);
         }
 
         .form-row input, .form-row select {
             width: 100%;
             padding: 8px;
-            border: 1px solid #ddd;
+            border: 1px solid var(--field-border);
             border-radius: 4px;
         }
 
@@ -294,9 +321,9 @@
             display: inline-block;
             width: 100%;
             padding: 8px;
-            border: 1px solid #ddd;
+            border: 1px solid var(--field-border);
             border-radius: 4px;
-            background-color: white;
+            background-color: var(--surface-color);
             cursor: pointer;
             text-align: center;
         }
@@ -304,7 +331,7 @@
         .form-row .file-name {
             margin-top: 5px;
             font-size: 0.85rem;
-            color: #666;
+            color: var(--muted-color);
         }
 
         .form-checks {
@@ -333,7 +360,7 @@
         }
 
         .relationship-line path {
-            stroke: #505050;
+            stroke: var(--line-color);
             stroke-width: 1.5;
             fill: none;
             stroke-dasharray: none;
@@ -346,7 +373,7 @@
         }
 
         .relationship-line-endpoint {
-            fill: #505050;
+            fill: var(--line-color);
         }
 
         .relationship-line.selected .relationship-line-endpoint {
@@ -368,7 +395,7 @@
         }
 
         .modal {
-            background-color: white;
+            background-color: var(--surface-color);
             border-radius: 6px;
             box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
             width: 500px;
@@ -383,7 +410,7 @@
 
         .modal-header {
             padding: 15px 20px;
-            border-bottom: 1px solid #eee;
+            border-bottom: 1px solid var(--border-color);
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -400,7 +427,7 @@
             border: none;
             font-size: 1.2rem;
             cursor: pointer;
-            color: #777;
+            color: var(--muted-color);
         }
 
         .modal-body {
@@ -409,7 +436,7 @@
 
         .modal-footer {
             padding: 15px 20px;
-            border-top: 1px solid #eee;
+            border-top: 1px solid var(--border-color);
             display: flex;
             justify-content: flex-end;
             gap: 10px;
@@ -422,33 +449,33 @@
         }
 
         .data-preview th {
-            background-color: #f5f5f5;
+            background-color: var(--surface-hover);
             padding: 8px;
-            border: 1px solid #ddd;
+            border: 1px solid var(--field-border);
             font-weight: 500;
             text-align: left;
         }
 
         .data-preview td {
             padding: 8px;
-            border: 1px solid #ddd;
+            border: 1px solid var(--field-border);
         }
 
         .data-preview tr:nth-child(even) {
-            background-color: #f9f9f9;
+            background-color: var(--surface-hover);
         }
 
         .column-settings {
             margin-top: 20px;
             max-height: 300px;
             overflow-y: auto;
-            border: 1px solid #ddd;
+            border: 1px solid var(--field-border);
             border-radius: 4px;
         }
 
         .column-setting-item {
             padding: 12px;
-            border-bottom: 1px solid #eee;
+            border-bottom: 1px solid var(--border-color);
             display: flex;
             flex-wrap: wrap;
             gap: 10px;
@@ -477,7 +504,7 @@
         .progress-bar-container {
             width: 100%;
             height: 10px;
-            background-color: #eee;
+            background-color: var(--border-color);
             border-radius: 5px;
             margin: 10px 0;
             overflow: hidden;
@@ -500,7 +527,7 @@
         }
 
         .zoom-control {
-            background-color: white;
+            background-color: var(--surface-color);
             border-radius: 50%;
             width: 40px;
             height: 40px;
@@ -514,7 +541,7 @@
         }
 
         .zoom-level {
-            background-color: white;
+            background-color: var(--surface-color);
             border-radius: 20px;
             padding: 5px 15px;
             box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
@@ -538,8 +565,8 @@
             border: 2px solid transparent;
         }
 
-        .color-option.selected {
-            border-color: #333;
+        .color-option:checked {
+            border-color: var(--text-color);
         }
 
         .color-1 { background-color: #3498db; }
@@ -570,84 +597,123 @@
             opacity: 1;
         }
     </style>
+    <link rel="stylesheet" href="css/ui.css">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2334495e'/%3E%3Cpath d='M3 4h10v2H3zM3 7.5h10v1.5H3zM3 10.5h10V12H3z' fill='%23fff'/%3E%3C/svg%3E">
+    <script src="js/theme.js"></script>
 </head>
 <body>
-    <div class="toolbar">
-        <h1>DB Schema Designer</h1>
-        <div class="toolbar-actions">
-            <button id="new-table-btn" class="btn btn-success">New Table</button>
-            <button id="import-file-btn" class="btn btn-warning">Import CSV/Excel</button>
-            <button id="export-btn" class="btn">Export Schema</button>
-            <button id="import-btn" class="btn">Import Schema</button>
-            <button id="clear-btn" class="btn btn-danger">Clear Canvas</button>
-        </div>
-    </div>
+    <!-- Icons, drawn by UI.icon() -->
+    <svg hidden>
+        <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+        <symbol id="icon-delete" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+        <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></symbol>
+        <symbol id="icon-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
+        <symbol id="icon-required" viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M18 8.5l-12 7"/></symbol>
+        <symbol id="icon-tables" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/></symbol>
+        <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+        <symbol id="icon-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+    </svg>
 
-    <div class="sidebar">
+    <header class="toolbar">
+        <button type="button" id="sidebar-btn" class="toolbar-icon small-screen-only" aria-label="Tables" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#icon-tables"></use></svg></button>
+        <h1>DB Schema Designer</h1>
+        <div class="toolbar-actions" id="toolbar-actions">
+            <button id="new-table-btn" class="btn btn-success" data-closes-panel>New table</button>
+            <button id="import-file-btn" class="btn" data-closes-panel>Import spreadsheet</button>
+            <button id="import-btn" class="btn" data-closes-panel>Open schema</button>
+            <button id="export-btn" class="btn" data-closes-panel>Export</button>
+            <button id="clear-btn" class="btn" data-closes-panel>Clear canvas</button>
+        </div>
+        <button type="button" id="theme-btn" class="toolbar-icon" aria-label="Dark mode" aria-pressed="false" title="Switch between light and dark"><svg class="icon" aria-hidden="true"><use href="#icon-theme"></use></svg></button>
+        <button type="button" id="menu-btn" class="toolbar-icon small-screen-only" aria-label="Menu" aria-expanded="false" aria-controls="toolbar-actions"><svg class="icon" aria-hidden="true"><use href="#icon-menu"></use></svg></button>
+    </header>
+
+    <nav class="sidebar" id="sidebar" aria-label="Tables">
+        <div class="sidebar-header">
+            <h2>Tables <span id="table-count"></span></h2>
+            <input type="search" id="table-search" placeholder="Find a table or column" aria-label="Find a table or column">
+        </div>
         <ul id="table-list" class="table-list">
             <!-- Tables will be listed here -->
         </ul>
-    </div>
+        <p class="sidebar-message" id="table-list-message"></p>
+        <ul class="legend" id="legend" aria-label="What the symbols mean">
+            <li><span class="primary-key"><svg class="icon" aria-hidden="true"><use href="#icon-key"></use></svg></span> Primary key</li>
+            <li><span class="foreign-key"><svg class="icon" aria-hidden="true"><use href="#icon-link"></use></svg></span> Foreign key</li>
+            <li><span class="not-null"><svg class="icon" aria-hidden="true"><use href="#icon-required"></use></svg></span> Required (not null)</li>
+        </ul>
+    </nav>
 
-    <div class="canvas-container" id="canvas-container">
+    <main class="canvas-container" id="canvas-container" aria-label="Canvas">
         <div class="canvas" id="canvas">
             <!-- Tables will be drawn here -->
         </div>
-    </div>
 
-    <div class="controls">
-        <div class="zoom-control" id="zoom-out">-</div>
-        <div class="zoom-level" id="zoom-level">100%</div>
-        <div class="zoom-control" id="zoom-in">+</div>
+        <!-- Shown while there are no tables -->
+        <section class="welcome" id="welcome" aria-labelledby="welcome-title" hidden>
+            <h2 id="welcome-title">Design your database</h2>
+            <p>Lay out your tables, link them together, then export SQL for PostgreSQL or MySQL. Your work is saved in this browser.</p>
+            <div class="welcome-actions" id="welcome-actions">
+                <button type="button" class="btn btn-success" id="welcome-new-table">Create a table</button>
+                <button type="button" class="btn" id="welcome-import-file">Start from a spreadsheet</button>
+                <button type="button" class="btn" id="welcome-open-schema">Open a saved schema</button>
+            </div>
+        </section>
+    </main>
+
+    <div class="controls" role="group" aria-label="Zoom">
+        <button type="button" class="zoom-control" id="zoom-out" aria-label="Zoom out">−</button>
+        <div class="zoom-level" id="zoom-level" role="status">100%</div>
+        <button type="button" class="zoom-control" id="zoom-in" aria-label="Zoom in">+</button>
     </div>
 
     <!-- Modal for creating/editing tables -->
-    <div class="modal-backdrop" id="table-modal" style="display: none;">
+    <dialog class="modal-backdrop" id="table-modal" aria-labelledby="table-modal-title" data-confirm-discard>
         <div class="modal">
             <div class="modal-header">
-                <h2 id="table-modal-title">Create New Table</h2>
-                <button class="modal-close" id="table-modal-close">&times;</button>
+                <h2 id="table-modal-title">Create a table</h2>
+                <button class="modal-close" aria-label="Close" id="table-modal-close">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="form-row">
-                    <label for="table-name">Table Name</label>
+                    <label for="table-name">Table name</label>
                     <input type="text" id="table-name" placeholder="e.g. users">
                 </div>
                 <div class="form-row">
-                    <label>Table Color</label>
-                    <div class="table-colors">
-                        <div class="color-option color-1 selected" data-color="#3498db"></div>
-                        <div class="color-option color-2" data-color="#2ecc71"></div>
-                        <div class="color-option color-3" data-color="#e74c3c"></div>
-                        <div class="color-option color-4" data-color="#f39c12"></div>
-                        <div class="color-option color-5" data-color="#9b59b6"></div>
-                        <div class="color-option color-6" data-color="#1abc9c"></div>
-                        <div class="color-option color-7" data-color="#34495e"></div>
-                        <div class="color-option color-8" data-color="#e67e22"></div>
+                    <span class="field-label" id="table-color-label">Table color</span>
+                    <div class="table-colors" role="radiogroup" aria-labelledby="table-color-label">
+                        <input type="radio" name="table-color" class="color-option color-1" value="#3498db" aria-label="Blue" title="Blue">
+                        <input type="radio" name="table-color" class="color-option color-2" value="#2ecc71" aria-label="Green" title="Green">
+                        <input type="radio" name="table-color" class="color-option color-3" value="#e74c3c" aria-label="Red" title="Red">
+                        <input type="radio" name="table-color" class="color-option color-4" value="#f39c12" aria-label="Yellow" title="Yellow">
+                        <input type="radio" name="table-color" class="color-option color-5" value="#9b59b6" aria-label="Purple" title="Purple">
+                        <input type="radio" name="table-color" class="color-option color-6" value="#1abc9c" aria-label="Teal" title="Teal">
+                        <input type="radio" name="table-color" class="color-option color-7" value="#34495e" aria-label="Navy" title="Navy">
+                        <input type="radio" name="table-color" class="color-option color-8" value="#e67e22" aria-label="Orange" title="Orange">
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
                 <button class="btn" id="table-modal-cancel">Cancel</button>
-                <button class="btn btn-success" id="table-modal-save">Create Table</button>
+                <button class="btn btn-success" id="table-modal-save">Create table</button>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal for creating/editing columns -->
-    <div class="modal-backdrop" id="column-modal" style="display: none;">
+    <dialog class="modal-backdrop" id="column-modal" aria-labelledby="column-modal-title" data-confirm-discard>
         <div class="modal">
             <div class="modal-header">
-                <h2 id="column-modal-title">Add New Column</h2>
-                <button class="modal-close" id="column-modal-close">&times;</button>
+                <h2 id="column-modal-title">Add a column</h2>
+                <button class="modal-close" aria-label="Close" id="column-modal-close">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="form-row">
-                    <label for="column-name">Column Name</label>
+                    <label for="column-name">Column name</label>
                     <input type="text" id="column-name" placeholder="e.g. id">
                 </div>
                 <div class="form-row">
-                    <label for="column-type">Data Type</label>
+                    <label for="column-type">Data type</label>
                     <select id="column-type">
                         <option value="int">int</option>
                         <option value="varchar">varchar</option>
@@ -669,26 +735,27 @@
                 <div class="form-checks">
                     <div class="form-check">
                         <input type="checkbox" id="column-primary-key">
-                        <label for="column-primary-key">Primary Key</label>
+                        <label for="column-primary-key">Primary key</label>
                     </div>
                     <div class="form-check">
                         <input type="checkbox" id="column-not-null">
-                        <label for="column-not-null">Not Null</label>
+                        <label for="column-not-null">Required (not null)</label>
                     </div>
                     <div class="form-check">
                         <input type="checkbox" id="column-foreign-key">
-                        <label for="column-foreign-key">Foreign Key</label>
+                        <label for="column-foreign-key">Foreign key</label>
                     </div>
                 </div>
                 <div id="foreign-key-options" style="display: none; margin-top: 15px;">
+                    <p class="field-hint" id="foreign-key-hint" role="status"></p>
                     <div class="form-row">
-                        <label for="references-table">References Table</label>
+                        <label for="references-table">Links to table</label>
                         <select id="references-table">
                             <!-- Tables will be listed here -->
                         </select>
                     </div>
                     <div class="form-row">
-                        <label for="references-column">References Column</label>
+                        <label for="references-column">Links to column</label>
                         <select id="references-column">
                             <!-- Columns will be listed here -->
                         </select>
@@ -697,24 +764,24 @@
             </div>
             <div class="modal-footer">
                 <button class="btn" id="column-modal-cancel">Cancel</button>
-                <button class="btn btn-success" id="column-modal-save">Add Column</button>
+                <button class="btn btn-success" id="column-modal-save">Add column</button>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal for importing CSV/Excel files -->
-    <div class="modal-backdrop" id="import-file-modal" style="display: none;">
+    <dialog class="modal-backdrop" id="import-file-modal" aria-labelledby="import-file-modal-title" data-confirm-discard>
         <div class="modal modal-large">
             <div class="modal-header">
-                <h2>Import CSV/Excel File</h2>
-                <button class="modal-close" id="import-file-modal-close">&times;</button>
+                <h2 id="import-file-modal-title">Import a spreadsheet</h2>
+                <button class="modal-close" aria-label="Close" id="import-file-modal-close">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="form-row">
                     <label for="import-file">Select a CSV or Excel file</label>
                     <div class="file-input-wrapper">
-                        <input type="file" id="import-file" accept=".csv,.xlsx,.xls">
-                        <div class="file-input-button">Choose File</div>
+                        <input type="file" id="import-file" autofocus accept=".csv,.xlsx,.xls">
+                        <div class="file-input-button">Choose file</div>
                     </div>
                     <div class="file-name" id="file-name"></div>
                 </div>
@@ -727,33 +794,33 @@
                 </div>
                 
                 <div id="data-preview-container" style="display: none;">
-                    <h3>Data Preview</h3>
-                    <div style="overflow-x: auto;">
+                    <h3>Data preview</h3>
+                    <div style="overflow-x: auto;" tabindex="0" role="region" aria-label="Data preview">
                         <table class="data-preview" id="data-preview">
                             <!-- Data preview will be inserted here -->
                         </table>
                     </div>
                     
                     <div class="form-row">
-                        <label for="table-name-from-file">Table Name</label>
+                        <label for="table-name-from-file">Table name</label>
                         <input type="text" id="table-name-from-file" placeholder="e.g. users">
                     </div>
                     
                     <div class="form-row">
-                        <label>Table Color</label>
-                        <div class="table-colors">
-                            <div class="color-option color-1 selected" data-color="#3498db"></div>
-                            <div class="color-option color-2" data-color="#2ecc71"></div>
-                            <div class="color-option color-3" data-color="#e74c3c"></div>
-                            <div class="color-option color-4" data-color="#f39c12"></div>
-                            <div class="color-option color-5" data-color="#9b59b6"></div>
-                            <div class="color-option color-6" data-color="#1abc9c"></div>
-                            <div class="color-option color-7" data-color="#34495e"></div>
-                            <div class="color-option color-8" data-color="#e67e22"></div>
+                        <span class="field-label" id="import-color-label">Table color</span>
+                        <div class="table-colors" role="radiogroup" aria-labelledby="import-color-label">
+                            <input type="radio" name="import-color" class="color-option color-1" value="#3498db" aria-label="Blue" title="Blue">
+                            <input type="radio" name="import-color" class="color-option color-2" value="#2ecc71" aria-label="Green" title="Green">
+                            <input type="radio" name="import-color" class="color-option color-3" value="#e74c3c" aria-label="Red" title="Red">
+                            <input type="radio" name="import-color" class="color-option color-4" value="#f39c12" aria-label="Yellow" title="Yellow">
+                            <input type="radio" name="import-color" class="color-option color-5" value="#9b59b6" aria-label="Purple" title="Purple">
+                            <input type="radio" name="import-color" class="color-option color-6" value="#1abc9c" aria-label="Teal" title="Teal">
+                            <input type="radio" name="import-color" class="color-option color-7" value="#34495e" aria-label="Navy" title="Navy">
+                            <input type="radio" name="import-color" class="color-option color-8" value="#e67e22" aria-label="Orange" title="Orange">
                         </div>
                     </div>
                     
-                    <h3>Column Settings</h3>
+                    <h3>Column settings</h3>
                     <div class="column-settings" id="column-settings">
                         <!-- Column settings will be inserted here -->
                     </div>
@@ -761,22 +828,22 @@
             </div>
             <div class="modal-footer">
                 <button class="btn" id="import-file-modal-cancel">Cancel</button>
-                <button class="btn btn-success" id="import-file-modal-create" disabled>Create Table</button>
+                <button class="btn btn-success" id="import-file-modal-create" disabled>Create table</button>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal for exporting schema -->
-    <div class="modal-backdrop" id="export-modal" style="display: none;">
+    <dialog class="modal-backdrop" id="export-modal" aria-labelledby="export-modal-title">
         <div class="modal">
             <div class="modal-header">
-                <h2>Export Schema</h2>
-                <button class="modal-close" id="export-modal-close">&times;</button>
+                <h2 id="export-modal-title">Export</h2>
+                <button class="modal-close" aria-label="Close" id="export-modal-close">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="form-row">
-                    <label for="export-format">Export Format</label>
-                    <select id="export-format">
+                    <label for="export-format">Format</label>
+                    <select id="export-format" autofocus>
                         <option value="json">JSON</option>
                         <option value="sql">SQL (PostgreSQL)</option>
                         <option value="sqlMysql">SQL (MySQL)</option>
@@ -784,41 +851,42 @@
                 </div>
                 <div class="form-row">
                     <label for="export-output">Output</label>
-                    <textarea id="export-output" style="width: 100%; height: 300px; font-family: monospace; padding: 10px;"></textarea>
+                    <textarea id="export-output" readonly style="width: 100%; height: 300px; font-family: monospace; padding: 10px;"></textarea>
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="btn" id="export-copy">Copy to Clipboard</button>
+                <button class="btn" id="export-copy">Copy</button>
                 <button class="btn" id="export-download">Download</button>
                 <button class="btn" id="export-modal-close-btn">Close</button>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal for importing schema -->
-    <div class="modal-backdrop" id="import-modal" style="display: none;">
+    <dialog class="modal-backdrop" id="import-modal" aria-labelledby="import-modal-title" data-confirm-discard>
         <div class="modal">
             <div class="modal-header">
-                <h2>Import Schema</h2>
-                <button class="modal-close" id="import-modal-close">&times;</button>
+                <h2 id="import-modal-title">Open a schema</h2>
+                <button class="modal-close" aria-label="Close" id="import-modal-close">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="form-row">
-                    <label for="import-data">Paste JSON Schema</label>
-                    <textarea id="import-data" style="width: 100%; height: 300px; font-family: monospace; padding: 10px;"></textarea>
+                    <label for="import-data">Paste a schema you exported as JSON</label>
+                    <textarea id="import-data" autofocus style="width: 100%; height: 300px; font-family: monospace; padding: 10px;"></textarea>
                 </div>
             </div>
             <div class="modal-footer">
                 <button class="btn" id="import-modal-cancel">Cancel</button>
-                <button class="btn btn-success" id="import-modal-import">Import</button>
+                <button class="btn btn-success" id="import-modal-import">Open</button>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- Script -->
     <script src="vendor/papaparse-5.7.2.min.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script src="js/schema.js"></script>
+    <script src="js/ui.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

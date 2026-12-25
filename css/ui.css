@@ -1,0 +1,439 @@
+/* Focus, dialogs, messages, first visit, sidebar and small screens.
+   Colors come from the variables in index.html. */
+
+:focus-visible {
+    outline: 3px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+.toolbar :focus-visible,
+.table-card-header :focus-visible {
+    outline-color: currentColor;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.icon {
+    width: 16px;
+    height: 16px;
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Form fields */
+
+input, select, textarea, button {
+    font-size: 0.9rem;
+}
+
+input[type="text"], input[type="number"], input[type="search"], select, textarea {
+    background-color: var(--surface-color);
+    color: var(--text-color);
+    border: 1px solid var(--field-border);
+    border-radius: 4px;
+    padding: 6px 8px;
+    max-width: 100%;
+}
+
+.column-name-input input, .column-type-select select {
+    width: 100%;
+}
+
+.field-label {
+    font-size: 0.85rem;
+    color: var(--muted-color);
+}
+
+.field-hint, .field-error {
+    margin: 5px 0 0;
+    font-size: 0.85rem;
+}
+
+.field-hint {
+    color: var(--muted-color);
+}
+
+.field-hint:empty {
+    display: none;
+}
+
+.field-error {
+    color: var(--danger-color);
+}
+
+[aria-invalid="true"] {
+    border-color: var(--danger-color) !important;
+}
+
+/* The real file input is invisible, so show its focus on the button under it */
+.file-input-wrapper input:focus-visible + .file-input-button {
+    outline: 3px solid var(--primary-color);
+    outline-offset: -3px;
+}
+
+.color-option {
+    appearance: none;
+    margin: 0;
+    /* A gap between the color and its ring, so the chosen color shows on any background */
+    background-clip: content-box;
+    padding: 2px;
+    width: 30px;
+    height: 30px;
+}
+
+/* Dialogs: the element covers the screen and dims it, and .modal is the visible box */
+
+dialog.modal-backdrop {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    padding: 0;
+    color: var(--text-color);
+}
+
+dialog.modal-backdrop:not([open]) {
+    display: none;
+}
+
+dialog.modal-backdrop::backdrop {
+    background: none;
+}
+
+.modal-close {
+    width: 32px;
+    height: 32px;
+}
+
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 30px;
+    transform: translateX(-50%);
+    z-index: 3000;
+    max-width: 90%;
+    padding: 10px 18px;
+    border-radius: 4px;
+    background-color: var(--text-color);
+    color: var(--surface-color);
+    font-size: 0.9rem;
+    pointer-events: none;
+}
+
+.toast:empty {
+    visibility: hidden;
+}
+
+/* Toolbar */
+
+.toolbar {
+    gap: 10px;
+}
+
+.toolbar h1 {
+    white-space: nowrap;
+}
+
+.toolbar-icon {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    background: none;
+    border: 0;
+    border-radius: 4px;
+    color: white;
+    cursor: pointer;
+}
+
+.toolbar-icon:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+.toolbar-icon .icon {
+    width: 20px;
+    height: 20px;
+}
+
+.small-screen-only {
+    display: none;
+}
+
+/* Tables on the canvas */
+
+.table-card-header {
+    gap: 10px;
+}
+
+.table-list-item-actions button {
+    min-width: 24px;
+    min-height: 24px;
+    display: grid;
+    place-items: center;
+}
+
+.table-card-header .table-list-item-actions button,
+.table-card-header .table-list-item-actions button:hover {
+    color: inherit;
+}
+
+button.column-name, .table-list-name {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font-size: 1rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.column-item {
+    cursor: pointer;
+}
+
+.column-item:hover {
+    background-color: var(--surface-hover);
+}
+
+.column-type {
+    margin-left: 15px;
+    flex: 1;
+    text-align: right;
+}
+
+.column-icon .icon {
+    width: 14px;
+    height: 14px;
+}
+
+.not-null .icon {
+    width: 11px;
+}
+
+/* Sidebar */
+
+.sidebar {
+    display: flex;
+    flex-direction: column;
+}
+
+.sidebar-header {
+    padding: 15px 20px 12px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.sidebar-header h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+#table-count {
+    color: var(--muted-color);
+    font-weight: 400;
+}
+
+#table-search {
+    width: 100%;
+    margin-top: 10px;
+}
+
+.table-list-item {
+    gap: 8px;
+}
+
+.table-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.table-list-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The ellipsis needs overflow: hidden, which would cut off an outer outline */
+.table-list-name:focus-visible {
+    outline-offset: -2px;
+}
+
+.sidebar-message {
+    margin: 0;
+    padding: 12px 20px;
+    color: var(--muted-color);
+    font-size: 0.9rem;
+}
+
+.sidebar-message:empty {
+    display: none;
+}
+
+.legend {
+    list-style: none;
+    margin: auto 0 0;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border-color);
+    color: var(--muted-color);
+    font-size: 0.85rem;
+}
+
+.legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.zoom-control {
+    border: 0;
+    color: var(--text-color);
+}
+
+/* First visit */
+
+.welcome {
+    /* Centered in the visible part of the canvas, which itself scrolls */
+    position: fixed;
+    top: 50px;
+    left: 250px;
+    right: 0;
+    bottom: 0;
+    margin: auto;
+    width: min(460px, calc(100% - 290px));
+    height: fit-content;
+    padding: 30px;
+    border-radius: 8px;
+    background-color: var(--surface-color);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+    text-align: center;
+}
+
+.welcome h2 {
+    margin: 0;
+    font-size: 1.4rem;
+}
+
+.welcome p {
+    margin: 10px 0 20px;
+    color: var(--muted-color);
+    line-height: 1.5;
+}
+
+.welcome-actions {
+    display: grid;
+    gap: 10px;
+}
+
+/* Small screens, and large text or zoom on big ones */
+
+@media (max-width: 900px) {
+    .small-screen-only {
+        display: grid;
+    }
+
+    .toolbar {
+        padding: 0 10px;
+    }
+
+    .toolbar h1 {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .toolbar-icon {
+        width: 44px;
+        height: 44px;
+    }
+
+    .toolbar-actions {
+        display: none;
+        position: absolute;
+        top: 50px;
+        right: 0;
+        width: min(260px, 100%);
+        max-height: calc(100vh - 50px);
+        overflow-y: auto;
+        flex-direction: column;
+        padding: 12px;
+        background-color: var(--toolbar-color);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .toolbar-actions.open {
+        display: flex;
+    }
+
+    .sidebar {
+        visibility: hidden;
+        transform: translateX(-100%);
+        width: min(300px, 85%);
+    }
+
+    .sidebar.open {
+        visibility: visible;
+        transform: none;
+    }
+
+    .canvas-container, .welcome {
+        left: 0;
+    }
+
+    .welcome {
+        width: min(460px, calc(100% - 30px));
+        padding: 20px;
+    }
+
+    .btn, .modal-close, .zoom-control {
+        min-height: 44px;
+    }
+
+    .modal-close, .zoom-control {
+        width: 44px;
+    }
+
+    .table-list-item-actions button {
+        min-width: 36px;
+        min-height: 36px;
+    }
+
+    .table-colors, .form-checks {
+        flex-wrap: wrap;
+    }
+
+    .modal {
+        max-width: calc(100% - 20px);
+    }
+
+    .modal-body {
+        padding: 15px;
+    }
+
+    .column-name-input {
+        flex-basis: 60%;
+    }
+
+    /* iPhones zoom the page in when a smaller field is focused */
+    input, select, textarea {
+        font-size: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+    }
+}
