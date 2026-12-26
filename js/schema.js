@@ -61,6 +61,8 @@
         if (column.type === 'varchar') {
             result.length = isValidLength(column.length) ? column.length : DEFAULT_VARCHAR_LENGTH;
         }
+        // Which column of an imported file this came from
+        if (Number.isInteger(column.importField)) result.importField = column.importField;
         return result;
     }
 
@@ -107,6 +109,8 @@
                 color: /^#[0-9a-f]{3,8}$/i.test(table.color) ? table.color : DEFAULT_COLOR,
                 columns
             };
+            // Links the table to the rows it was imported with
+            if (typeof table.importId === 'string') tables[id].importId = table.importId;
         });
 
         const findColumn = (tableId, name) =>
@@ -167,8 +171,9 @@
             : '"' + name.replace(/"/g, '""') + '"';
     }
 
-    // Generate CREATE TABLE statements for 'postgres' or 'mysql'
-    function toSql(schema, dialect) {
+    // Generate CREATE TABLE statements for 'postgres' or 'mysql'. SQL in `beforeForeignKeys` runs
+    // once the tables exist, while rows can still be added in any order.
+    function toSql(schema, dialect, { beforeForeignKeys = '' } = {}) {
         const quote = name => quoteIdentifier(name, dialect);
         const sqlType = column => SQL_TYPES[dialect][column.type] || displayType(column);
 
@@ -190,6 +195,8 @@
 
             output += `CREATE TABLE ${quote(table.name)} (\n${lines.join(',\n')}\n);\n\n`;
         });
+
+        output += beforeForeignKeys;
 
         // Foreign keys come last so the order of the tables doesn't matter
         schema.relationships.forEach(rel => {

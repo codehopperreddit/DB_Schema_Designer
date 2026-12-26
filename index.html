@@ -570,6 +570,7 @@
             opacity: 1;
         }
     </style>
+    <link rel="stylesheet" href="css/import.css">
 </head>
 <body>
     <div class="toolbar">
@@ -711,27 +712,55 @@
             </div>
             <div class="modal-body">
                 <div class="form-row">
-                    <label for="import-file">Select a CSV or Excel file</label>
+                    <label for="import-file">Select CSV or Excel files</label>
                     <div class="file-input-wrapper">
-                        <input type="file" id="import-file" accept=".csv,.xlsx,.xls">
-                        <div class="file-input-button">Choose File</div>
+                        <input type="file" id="import-file" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls,.ods">
+                        <div class="file-input-button">Choose Files</div>
                     </div>
-                    <div class="file-name" id="file-name"></div>
+                    <p class="import-hint">You can also drop files here, or copy cells in a spreadsheet and paste them here.</p>
                 </div>
                 
-                <div id="import-progress" style="display: none;">
-                    <p>Processing file...</p>
+                <div id="import-progress" role="status" style="display: none;">
+                    <p id="import-progress-text"></p>
                     <div class="progress-bar-container">
                         <div class="progress-bar" id="file-progress-bar"></div>
                     </div>
+                    <button type="button" class="btn" id="import-stop">Stop</button>
                 </div>
                 
+                <ul class="import-tables" id="import-tables" aria-label="Tables to create"></ul>
+                
                 <div id="data-preview-container" style="display: none;">
+                    <ul class="import-warnings" id="import-warnings"></ul>
+                    
+                    <div class="import-options">
+                        <div class="form-row">
+                            <label for="import-header-row">Column names come from</label>
+                            <select id="import-header-row"></select>
+                        </div>
+                        <div class="form-row" id="import-encoding-row">
+                            <label for="import-encoding">Text encoding</label>
+                            <select id="import-encoding">
+                                <option value="utf-8">Unicode (UTF-8)</option>
+                                <option value="utf-16le">Unicode (UTF-16)</option>
+                                <option value="windows-1252">Western European</option>
+                                <option value="windows-1250">Central European</option>
+                                <option value="windows-1251">Cyrillic</option>
+                                <option value="windows-1253">Greek</option>
+                                <option value="windows-1254">Turkish</option>
+                                <option value="windows-1255">Hebrew</option>
+                                <option value="windows-1256">Arabic</option>
+                                <option value="shift_jis">Japanese</option>
+                                <option value="gb18030">Simplified Chinese</option>
+                                <option value="big5">Traditional Chinese</option>
+                                <option value="euc-kr">Korean</option>
+                            </select>
+                        </div>
+                    </div>
+                    
                     <h3>Data Preview</h3>
                     <div style="overflow-x: auto;">
-                        <table class="data-preview" id="data-preview">
-                            <!-- Data preview will be inserted here -->
-                        </table>
+                        <table class="data-preview" id="data-preview"></table>
                     </div>
                     
                     <div class="form-row">
@@ -754,11 +783,19 @@
                     </div>
                     
                     <h3>Column Settings</h3>
-                    <div class="column-settings" id="column-settings">
-                        <!-- Column settings will be inserted here -->
+                    <div class="form-check">
+                        <input type="checkbox" id="import-all-columns">
+                        <label for="import-all-columns">Include all columns</label>
                     </div>
+                    <div class="column-settings" id="column-settings"></div>
+                </div>
+                
+                <div id="import-relationships" style="display: none;">
+                    <h3>Suggested Relationships</h3>
+                    <ul class="import-relationships" id="import-relationship-list"></ul>
                 </div>
             </div>
+            <p class="import-error" id="import-error" role="alert"></p>
             <div class="modal-footer">
                 <button class="btn" id="import-file-modal-cancel">Cancel</button>
                 <button class="btn btn-success" id="import-file-modal-create" disabled>Create Table</button>
@@ -781,6 +818,10 @@
                         <option value="sql">SQL (PostgreSQL)</option>
                         <option value="sqlMysql">SQL (MySQL)</option>
                     </select>
+                </div>
+                <div class="form-check" id="export-rows-option" style="display: none;">
+                    <input type="checkbox" id="export-rows">
+                    <label for="export-rows" id="export-rows-label"></label>
                 </div>
                 <div class="form-row">
                     <label for="export-output">Output</label>
@@ -819,6 +860,9 @@
     <script src="vendor/papaparse-5.7.2.min.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script src="js/schema.js"></script>
+    <script src="js/import-core.js"></script>
+    <script src="js/import-parser.js"></script>
+    <script src="js/import-dialog.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

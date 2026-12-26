@@ -1,0 +1,139 @@
+/* The "Import CSV/Excel" dialog */
+
+#import-file-modal .modal {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* Only the middle scrolls, so the buttons and errors stay in view */
+#import-file-modal .modal-body {
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+}
+
+#import-file-modal.is-dropping .file-input-button {
+    outline: 2px dashed var(--primary-color);
+    outline-offset: -4px;
+}
+
+.import-hint,
+.import-detail {
+    color: #666;
+    font-size: 0.85rem;
+}
+
+.import-hint {
+    margin: 6px 0 0;
+}
+
+.import-detail {
+    display: block;
+    font-weight: normal;
+    overflow-wrap: anywhere;
+}
+
+.column-setting-item > .import-detail {
+    width: 100%;
+}
+
+.import-tables,
+.import-relationships,
+.import-warnings {
+    list-style: none;
+    margin: 0 0 15px;
+    padding: 0;
+}
+
+.import-tables {
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.import-tables li,
+.import-relationships li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0;
+}
+
+.import-table-name {
+    flex: 1;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: none;
+    font-size: 0.95rem;
+    font-weight: 500;
+    text-align: left;
+}
+
+button.import-table-name {
+    border-color: #ddd;
+    cursor: pointer;
+}
+
+button.import-table-name[aria-pressed="true"] {
+    border-color: var(--primary-color);
+    box-shadow: inset 3px 0 var(--primary-color);
+}
+
+.import-remove {
+    border: none;
+    background: none;
+    color: #666;
+    font-size: 1.2rem;
+    cursor: pointer;
+}
+
+.import-warnings li {
+    margin-bottom: 6px;
+    padding: 8px 10px;
+    border-left: 3px solid var(--warning-color);
+    background-color: #fef5e7;
+    color: #333;
+    font-size: 0.9rem;
+}
+
+.import-failed .import-detail,
+.import-error {
+    color: #c0392b;
+}
+
+.import-error {
+    margin: 0;
+    padding: 10px 20px;
+}
+
+.import-error:empty {
+    display: none;
+}
+
+.import-options {
+    display: flex;
+    gap: 15px;
+}
+
+.import-options .form-row {
+    flex: 1;
+    min-width: 0;
+}
+
+#import-file-modal .column-type-select {
+    display: flex;
+    gap: 6px;
+    width: auto;
+}
+
+.column-length-input {
+    width: 75px;
+}
+
+#data-preview td {
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
