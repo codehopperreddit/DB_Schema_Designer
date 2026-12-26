@@ -1,7 +1,4 @@
 document.addEventListener('DOMContentLoaded', function() {
-            // Where the current schema is kept between visits
-            const STORAGE_KEY = 'db-schema-designer.schema';
-
             // Main application state
             const app = {
                 tables: {},
@@ -18,7 +15,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 zoomLevel: 1,
                 canvasOffset: { x: 0, y: 0 },
                 tooltip: null,
-                autosaveFailed: false,
                 fileImport: {
                     file: null,
                     data: null,
@@ -95,6 +91,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const importModalCancel = document.getElementById('import-modal-cancel');
             const importModalImport = document.getElementById('import-modal-import');
             const importData = document.getElementById('import-data');
+            const importSchemaFile = document.getElementById('import-schema-file');
 
             // Make text safe to insert into HTML
             function escapeHtml(value) {
@@ -103,39 +100,20 @@ document.addEventListener('DOMContentLoaded', function() {
                 })[char]);
             }
 
-            // The current schema as JSON, used for both export and autosave
-            function schemaToJson() {
-                return JSON.stringify({
-                    tables: app.tables,
-                    relationships: app.relationships
-                }, null, 2);
-            }
+            const isDialogOpen = () => [...document.querySelectorAll('.modal-backdrop')]
+                .some(modal => modal.style.display !== 'none');
 
-            // Keep the schema in this browser so a refresh doesn't lose it
+            // Keeps the schema in this browser. See projects.js.
+            const projects = Projects.create({
+                getSchema: () => ({ tables: app.tables, relationships: app.relationships }),
+                parseImport: ProjectFile.parse,
+                loadSchema,
+                isBusy: () => app.isDragging || isDialogOpen()
+            });
+
+            // Call after every change so a refresh doesn't lose it
             function saveToBrowser() {
-                try {
-                    localStorage.setItem(STORAGE_KEY, schemaToJson());
-                    app.autosaveFailed = false;
-                } catch (err) {
-                    console.error('Autosave failed:', err);
-                    // Only warn once, not on every change
-                    if (!app.autosaveFailed) {
-                        app.autosaveFailed = true;
-                        alert('Your changes could not be saved in this browser. Export the schema to keep your work.');
-                    }
-                }
-            }
-
-            // Load the schema from the last visit
-            function restoreFromBrowser() {
-                try {
-                    const saved = localStorage.getItem(STORAGE_KEY);
-                    if (saved) {
-                        loadSchema(Schema.normalizeSchema(JSON.parse(saved)));
-                    }
-                } catch (err) {
-                    console.error('Could not restore the saved schema:', err);
-                }
+                projects.save();
             }
 
             // Initialize tooltip
@@ -1303,7 +1281,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 let output = '';
                 
                 if (format === 'json') {
-                    output = schemaToJson();
+                    output = JSON.stringify(projects.currentDocument(), null, 2);
                 } else {
                     output = Schema.toSql(app, format === 'sqlMysql' ? 'mysql' : 'postgres');
                 }
@@ -1314,29 +1292,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Import schema
             function importSchema() {
-                const json = importData.value.trim();
-                
-                if (!json) {
-                    alert('Please paste a schema to import.');
-                    return;
-                }
-                
-                let schema;
-                try {
-                    // Check the whole file before replacing what's on the canvas
-                    schema = Schema.normalizeSchema(JSON.parse(json));
-                } catch (err) {
-                    alert('Error importing schema: ' + err.message);
-                    return;
-                }
-                
-                loadSchema(schema);
-                saveToBrowser();
-                importModal.style.display = 'none';
-                
-                if (schema.warnings.length > 0) {
-                    alert('Some foreign keys could not be imported:\n\n' + schema.warnings.join('\n'));
-                }
+                projects.importText(importData.value, () => { importModal.style.display = 'none'; });
+            }
+
+            // Put a chosen or dropped file in the import box
+            async function readSchemaFile(file) {
+                if (file) importData.value = await file.text();
             }
 
             // Replace the canvas with a schema from Schema.normalizeSchema
@@ -1381,6 +1342,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 app.zoomLevel = Math.max(0.1, Math.min(2, level));
                 canvas.style.transform = `scale(${app.zoomLevel})`;
                 canvas.style.transformOrigin = 'top left';
+                ProjectStore.writeZoom(app.zoomLevel);
                 zoomLevelEl.textContent = `${Math.round(app.zoomLevel * 100)}%`;
                 
                 // Update relationship lines after zoom
@@ -1400,10 +1362,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 exportBtn.addEventListener('click', exportSchema);
                 importBtn.addEventListener('click', () => {
                     importData.value = '';
+                    importSchemaFile.value = '';
                     importModal.style.display = 'flex';
                 });
                 clearBtn.addEventListener('click', () => {
                     if (confirm('Are you sure you want to clear the canvas? This will delete all tables and relationships.')) {
+                        projects.backUpCanvas('Before clear');
                         clearCanvas();
                         saveToBrowser();
                     }
@@ -1452,26 +1416,27 @@ document.addEventListener('DOMContentLoaded', function() {
                 exportModalClose.addEventListener('click', () => { exportModal.style.display = 'none'; });
                 exportModalCloseBtn.addEventListener('click', () => { exportModal.style.display = 'none'; });
                 
-                exportCopy.addEventListener('click', () => {
-                    exportOutput.select();
-                    document.execCommand('copy');
-                    alert('Copied to clipboard!');
+                exportCopy.addEventListener('click', async () => {
+                    alert(await Projects.copyFrom(exportOutput)
+                        ? 'Copied to clipboard!'
+                        : 'Copying was blocked. The text is selected, so press Ctrl+C or Cmd+C.');
                 });
                 
                 exportDownload.addEventListener('click', () => {
-                    const format = exportFormat.value;
-                    const extension = format.startsWith('sql') ? 'sql' : 'json';
-                    const blob = new Blob([exportOutput.value], { type: 'text/plain' });
-                    const a = document.createElement('a');
-                    a.href = URL.createObjectURL(blob);
-                    a.download = `schema.${extension}`;
-                    a.click();
+                    Projects.download(exportOutput.value, ProjectFile.fileName(projects.name, exportFormat.value));
                 });
                 
                 // Import modal
                 importModalClose.addEventListener('click', () => { importModal.style.display = 'none'; });
                 importModalCancel.addEventListener('click', () => { importModal.style.display = 'none'; });
                 importModalImport.addEventListener('click', importSchema);
+                importSchemaFile.addEventListener('change', () => readSchemaFile(importSchemaFile.files[0]));
+                // Anywhere in the dialog, so a near miss doesn't open the file in the browser instead
+                importModal.addEventListener('dragover', event => event.preventDefault());
+                importModal.addEventListener('drop', event => {
+                    event.preventDefault();
+                    readSchemaFile(event.dataTransfer.files[0]);
+                });
                 
                 // Canvas events
                 document.addEventListener('mousemove', handleTableDrag);
@@ -1508,11 +1473,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     // Delete selected items
                     if (event.key === 'Delete') {
                         // Leave the key alone while a dialog is open or text is being edited
-                        const dialogOpen = [tableModal, columnModal, importFileModal, exportModal, importModal]
-                            .some(modal => modal.style.display !== 'none');
                         const isEditing = event.target.closest('input, textarea, select');
                         
-                        if (app.selectedTable && !dialogOpen && !isEditing) {
+                        if (app.selectedTable && !isDialogOpen() && !isEditing) {
                             const tableId = app.selectedTable;
                             const table = app.tables[tableId];
                             if (confirm(`Are you sure you want to delete the table "${table.name}"?`)) {
@@ -1534,5 +1497,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Initialize the app
             init();
-            restoreFromBrowser();
-        });
+            setZoom(ProjectStore.readZoom());
+            projects.start();
+        });
