@@ -1,0 +1,204 @@
+/* The canvas: relationship lines, table selection, and pan and zoom controls */
+
+.canvas-container {
+    /* One finger scrolls. Two fingers zoom the canvas, not the page. */
+    touch-action: pan-x pan-y;
+}
+
+.canvas {
+    transform-origin: top left;
+    cursor: grab;
+    /* On the canvas itself, so the grid moves and zooms with the tables */
+    background-image:
+        linear-gradient(var(--canvas-grid, #ddd) 1px, transparent 1px),
+        linear-gradient(90deg, var(--canvas-grid, #ddd) 1px, transparent 1px);
+    background-size: 20px 20px;
+}
+
+.canvas.panning, .canvas.panning * {
+    cursor: grabbing;
+}
+
+/* Tables */
+
+.table-card {
+    max-width: 340px;
+    cursor: default;
+}
+
+.table-card.neighbour {
+    box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.45), 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+.table-card.selected {
+    z-index: 110;
+    box-shadow: 0 0 0 3px var(--primary-color), 0 5px 15px rgba(0, 0, 0, 0.3);
+}
+
+.table-card-header {
+    gap: 8px;
+    touch-action: none;
+}
+
+.table-card-header > span {
+    flex: 1;
+}
+
+.table-card-header > span, .column-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.table-card .column-type, .table-card .column-icon {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.table-card .column-type {
+    padding-left: 10px;
+}
+
+.collapse-table-btn {
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    color: inherit;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.table-card.collapsed .column-item:not(.is-key), .table-card.collapsed .table-card-footer {
+    display: none;
+}
+
+/* Linking columns */
+
+.column-item {
+    position: relative;
+    cursor: pointer;
+}
+
+.link-handle {
+    position: absolute;
+    right: -8px;
+    top: 50%;
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    border: 2px solid white;
+    border-radius: 50%;
+    background-color: var(--primary-color);
+    cursor: crosshair;
+    opacity: 0;
+    touch-action: none;
+}
+
+.column-item:hover .link-handle {
+    opacity: 1;
+}
+
+/* Touch screens have no hover, so the handles are always there, with room for a finger */
+@media (hover: none) {
+    .link-handle {
+        opacity: 0.6;
+    }
+
+    .link-handle::after {
+        content: '';
+        position: absolute;
+        inset: -10px;
+    }
+}
+
+.column-item.link-target {
+    background-color: #e3f2fd;
+    box-shadow: inset 0 0 0 2px var(--primary-color);
+}
+
+/* Relationship lines */
+
+.relationship-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 50;
+}
+
+.relationship-layer path, .relationship-layer circle {
+    stroke: var(--canvas-line, #505050);
+    stroke-width: 1.5;
+    fill: none;
+    pointer-events: none;
+}
+
+.relationship-layer .relationship-optional {
+    fill: var(--canvas-background, #f5f5f5);
+}
+
+.relationship-layer .relationship-hit {
+    stroke: transparent;
+    stroke-width: 14;
+    pointer-events: stroke;
+    cursor: pointer;
+}
+
+.relationship-layer.has-focus .relationship-line:not(.related):not(.selected) {
+    opacity: 0.25;
+}
+
+.relationship-line.related path, .relationship-line.related circle,
+.relationship-line:hover path, .relationship-line:hover circle {
+    stroke: var(--primary-color);
+}
+
+.relationship-line.selected path, .relationship-line.selected circle {
+    stroke: var(--primary-color);
+    stroke-width: 3;
+}
+
+.relationship-line.related .relationship-hit, .relationship-line:hover .relationship-hit,
+.relationship-line.selected .relationship-hit {
+    stroke: transparent;
+    stroke-width: 14;
+}
+
+.link-preview {
+    z-index: 200;
+}
+
+.relationship-layer.link-preview path {
+    stroke: var(--primary-color);
+    stroke-width: 2;
+    stroke-dasharray: 6 4;
+}
+
+.selection-marquee {
+    position: absolute;
+    z-index: 200;
+    border: 1px solid var(--primary-color);
+    background-color: rgba(52, 152, 219, 0.1);
+    pointer-events: none;
+}
+
+/* Controls */
+
+.canvas-action, button.zoom-level {
+    border: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.canvas-action {
+    background-color: white;
+    border-radius: 20px;
+    padding: 5px 15px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    font-size: 0.9rem;
+}

@@ -156,16 +156,10 @@
             bottom: 0;
             overflow: auto;
             background-color: #f5f5f5;
-            background-image: 
-                linear-gradient(#ddd 1px, transparent 1px), 
-                linear-gradient(90deg, #ddd 1px, transparent 1px);
-            background-size: 20px 20px;
         }
 
         .canvas {
             position: relative;
-            min-width: 2000px;
-            min-height: 2000px;
         }
 
         .table-card {
@@ -324,33 +318,6 @@
             justify-content: flex-end;
             gap: 10px;
             margin-top: 15px;
-        }
-
-        .relationship-line {
-            position: absolute;
-            pointer-events: none;
-            z-index: 50;
-        }
-
-        .relationship-line path {
-            stroke: #505050;
-            stroke-width: 1.5;
-            fill: none;
-            stroke-dasharray: none;
-            pointer-events: stroke;
-        }
-
-        .relationship-line.selected path {
-            stroke: var(--primary-color);
-            stroke-width: 2.5;
-        }
-
-        .relationship-line-endpoint {
-            fill: #505050;
-        }
-
-        .relationship-line.selected .relationship-line-endpoint {
-            fill: var(--primary-color);
         }
 
         .modal-backdrop {
@@ -570,6 +537,7 @@
             opacity: 1;
         }
     </style>
+    <link rel="stylesheet" href="css/canvas.css">
 </head>
 <body>
     <div class="toolbar">
@@ -596,8 +564,10 @@
     </div>
 
     <div class="controls">
+        <button class="canvas-action" id="arrange-tables" title="Arrange all tables automatically">Arrange</button>
+        <button class="canvas-action" id="fit-all" title="Show every table">Fit all</button>
         <div class="zoom-control" id="zoom-out">-</div>
-        <div class="zoom-level" id="zoom-level">100%</div>
+        <button class="zoom-level" id="zoom-level" title="Back to 100%">100%</button>
         <div class="zoom-control" id="zoom-in">+</div>
     </div>
 
@@ -819,6 +789,8 @@
     <script src="vendor/papaparse-5.7.2.min.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script src="js/schema.js"></script>
+    <script src="js/layout.js"></script>
+    <script src="js/canvas.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

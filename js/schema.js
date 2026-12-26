@@ -107,6 +107,7 @@
                 color: /^#[0-9a-f]{3,8}$/i.test(table.color) ? table.color : DEFAULT_COLOR,
                 columns
             };
+            if (table.collapsed) tables[id].collapsed = true;
         });
 
         const findColumn = (tableId, name) =>

@@ -9,14 +9,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 nextTableId: 1,
                 nextRelationshipId: 1,
                 selectedTable: null,
+                selectedTables: new Set(),
                 selectedRelationship: null,
                 editingTable: null,
                 editingColumn: null,
-                isDragging: false,
-                dragOffsetX: 0,
-                dragOffsetY: 0,
                 zoomLevel: 1,
-                canvasOffset: { x: 0, y: 0 },
                 tooltip: null,
                 autosaveFailed: false,
                 fileImport: {
@@ -41,6 +38,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const zoomInBtn = document.getElementById('zoom-in');
             const zoomOutBtn = document.getElementById('zoom-out');
             const zoomLevelEl = document.getElementById('zoom-level');
+            const fitAllBtn = document.getElementById('fit-all');
+            const arrangeBtn = document.getElementById('arrange-tables');
 
             // Modals
             const tableModal = document.getElementById('table-modal');
@@ -95,6 +94,19 @@ document.addEventListener('DOMContentLoaded', function() {
             const importModalCancel = document.getElementById('import-modal-cancel');
             const importModalImport = document.getElementById('import-modal-import');
             const importData = document.getElementById('import-data');
+
+            // Lines, dragging, selection, pan and zoom live in canvas.js
+            const canvasView = CanvasView.create({
+                app,
+                canvas,
+                container: canvasContainer,
+                zoomLevelEl,
+                onSelect: renderTableList,
+                onMove: saveToBrowser,
+                onLink: linkColumns,
+                onCollapse: toggleCollapsed
+            });
+            const { selectTable, setZoom } = canvasView;
 
             // Make text safe to insert into HTML
             function escapeHtml(value) {
@@ -167,9 +179,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 return `relationship_${app.nextRelationshipId++}`;
             }
 
-            // Create a new table
-            function createTable(name, x, y, color = '#3498db') {
+            // Create a new table in a free spot of the visible canvas
+            function createTable(name, color = '#3498db') {
                 const id = generateTableId();
+                const { x, y } = canvasView.findFreeSpot();
                 
                 app.tables[id] = {
                     id,
@@ -182,6 +195,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 renderTable(id);
                 renderTableList();
+                canvasView.revealTable(id);
                 saveToBrowser();
                 
                 return id;
@@ -192,8 +206,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Remove all relationships connected to this table
                 app.relationships = app.relationships.filter(rel => {
                     if (rel.sourceTable === tableId || rel.targetTable === tableId) {
-                        const lineEl = document.getElementById(`relationship-${rel.id}`);
-                        if (lineEl) lineEl.remove();
                         return false;
                     }
                     return true;
@@ -210,6 +222,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 clearReferences(ref => ref.table === tableId);
                 
                 // Update table list
+                canvasView.tableRemoved(tableId);
                 renderTableList();
                 saveToBrowser();
             }
@@ -287,8 +300,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     // Remove any existing relationship for this column
                     app.relationships = app.relationships.filter(rel => {
                         if (rel.sourceTable === tableId && rel.sourceColumn === updatedColumn.name) {
-                            const lineEl = document.getElementById(`relationship-${rel.id}`);
-                            if (lineEl) lineEl.remove();
                             return false;
                         }
                         return true;
@@ -318,8 +329,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 app.relationships = app.relationships.filter(rel => {
                     if ((rel.sourceTable === tableId && rel.sourceColumn === column.name) ||
                         (rel.targetTable === tableId && rel.targetColumn === column.name)) {
-                        const lineEl = document.getElementById(`relationship-${rel.id}`);
-                        if (lineEl) lineEl.remove();
                         return false;
                     }
                     return true;
@@ -344,8 +353,54 @@ document.addEventListener('DOMContentLoaded', function() {
                     targetColumn: targetColumnName
                 });
                 
-                renderRelationship(id);
+                canvasView.queueRedraw();
                 return id;
+            }
+
+            // Turn a foreign key back into a plain column
+            function deleteRelationship(relationshipId) {
+                const rel = app.relationships.find(r => r.id === relationshipId);
+                const { columns } = app.tables[rel.sourceTable];
+                const index = columns.findIndex(column => column.name === rel.sourceColumn);
+                canvasView.clearSelection();
+                updateColumn(rel.sourceTable, index, { ...columns[index], isForeignKey: false, references: null });
+            }
+
+            // Link two columns after one was dragged onto the other
+            function linkColumns(from, to) {
+                const columnAt = end => app.tables[end.tableId].columns[end.columnIndex];
+                // The primary key is the one being referenced, whichever way the line was drawn
+                const isReversed = columnAt(from).isPrimaryKey && !columnAt(to).isPrimaryKey;
+                const [source, target] = isReversed ? [to, from] : [from, to];
+                const column = columnAt(source);
+                const targetColumn = columnAt(target);
+                const label = (end, item) => `"${app.tables[end.tableId].name}.${item.name}"`;
+                const references = { table: target.tableId, column: targetColumn.name };
+                
+                if (column.references) {
+                    const { table, column: name } = column.references;
+                    if (table === references.table && name === references.column) return;
+                    if (!confirm(`${label(source, column)} already references "${app.tables[table].name}.${name}". Replace that link?`)) return;
+                }
+                
+                const updated = { ...column, isForeignKey: true, references };
+                const type = Schema.displayType(targetColumn);
+                if (Schema.displayType(column) !== type &&
+                    confirm(`${label(source, column)} is ${Schema.displayType(column)} but ${label(target, targetColumn)} is ${type}. ` +
+                        `Linked columns should have the same type. Change ${label(source, column)} to ${type}?`)) {
+                    updated.type = targetColumn.type;
+                    delete updated.length;
+                    if (targetColumn.length) updated.length = targetColumn.length;
+                }
+                updateColumn(source.tableId, source.columnIndex, updated);
+            }
+
+            // Switch a table between all columns and only its keys
+            function toggleCollapsed(tableId) {
+                const table = app.tables[tableId];
+                table.collapsed = !table.collapsed;
+                renderTable(tableId);
+                saveToBrowser();
             }
 
             // Render a table on the canvas
@@ -358,9 +413,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     tableEl.id = tableId;
                     tableEl.className = 'table-card';
                     canvas.appendChild(tableEl);
-                    
-                    // Make the table draggable
-                    tableEl.addEventListener('mousedown', handleTableDragStart);
                 }
                 
                 tableEl.style.left = `${table.x}px`;
@@ -416,12 +468,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     });
                 });
                 
-                // Update any relationships connected to this table
-                app.relationships.forEach(rel => {
-                    if (rel.sourceTable === tableId || rel.targetTable === tableId) {
-                        renderRelationship(rel.id);
-                    }
-                });
+                canvasView.tableRendered(tableId);
             }
 
             // Render table list in sidebar
@@ -444,7 +491,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     `;
                     
                     li.addEventListener('click', () => {
-                        selectTable(table.id);
+                        canvasView.jumpToTable(table.id);
                     });
                     
                     const editBtn = li.querySelector('.edit-table-btn');
@@ -464,169 +511,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     
                     tableList.appendChild(li);
                 });
-            }
-
-            // Render a relationship line
-            function renderRelationship(relationshipId) {
-                const relationship = app.relationships.find(r => r.id === relationshipId);
-                if (!relationship) return;
-                
-                const sourceTable = app.tables[relationship.sourceTable];
-                const targetTable = app.tables[relationship.targetTable];
-                
-                if (!sourceTable || !targetTable) return;
-                
-                let relationshipEl = document.getElementById(`relationship-${relationshipId}`);
-                
-                if (!relationshipEl) {
-                    relationshipEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-                    relationshipEl.id = `relationship-${relationshipId}`;
-                    // className is read-only on SVG elements
-                    relationshipEl.setAttribute('class', 'relationship-line');
-                    relationshipEl.setAttribute('data-id', relationshipId);
-                    canvas.appendChild(relationshipEl);
-                    
-                    relationshipEl.addEventListener('click', () => {
-                        selectRelationship(relationshipId);
-                    });
-                }
-                
-                // Calculate connector positions
-                const sourceEl = document.getElementById(relationship.sourceTable);
-                const targetEl = document.getElementById(relationship.targetTable);
-                
-                if (!sourceEl || !targetEl) return;
-                
-                // offsetWidth and offsetHeight ignore the zoom level, like the table coordinates
-                const sourceX = sourceTable.x + sourceEl.offsetWidth;
-                const sourceY = sourceTable.y + sourceEl.offsetHeight / 2;
-                const targetX = targetTable.x;
-                const targetY = targetTable.y + targetEl.offsetHeight / 2;
-                
-                // Calculate path
-                const midX = (sourceX + targetX) / 2;
-                
-                // Create SVG content
-                relationshipEl.setAttribute('width', canvas.clientWidth);
-                relationshipEl.setAttribute('height', canvas.clientHeight);
-                
-                relationshipEl.innerHTML = `
-                    <path d="M ${sourceX} ${sourceY} 
-                             C ${midX} ${sourceY}, ${midX} ${targetY}, ${targetX} ${targetY}"
-                          stroke-dasharray="${relationship.sourceColumn.includes('id') ? 'none' : '4,4'}" />
-                    <polygon class="relationship-line-endpoint" 
-                             points="${targetX},${targetY} ${targetX-10},${targetY-5} ${targetX-10},${targetY+5}" />
-                `;
-                
-                if (app.selectedRelationship === relationshipId) {
-                    relationshipEl.classList.add('selected');
-                } else {
-                    relationshipEl.classList.remove('selected');
-                }
-            }
-
-            // Select a table
-            function selectTable(tableId) {
-                // Deselect previous selections
-                if (app.selectedTable) {
-                    const prevTableEl = document.getElementById(app.selectedTable);
-                    if (prevTableEl) {
-                        prevTableEl.classList.remove('selected');
-                    }
-                }
-                
-                if (app.selectedRelationship) {
-                    const prevRelEl = document.getElementById(`relationship-${app.selectedRelationship}`);
-                    if (prevRelEl) {
-                        prevRelEl.classList.remove('selected');
-                    }
-                    app.selectedRelationship = null;
-                }
-                
-                // Select new table
-                app.selectedTable = tableId;
-                const tableEl = document.getElementById(tableId);
-                if (tableEl) {
-                    tableEl.classList.add('selected');
-                }
-                
-                renderTableList();
-            }
-
-            // Select a relationship
-            function selectRelationship(relationshipId) {
-                // Deselect previous selections
-                if (app.selectedTable) {
-                    const prevTableEl = document.getElementById(app.selectedTable);
-                    if (prevTableEl) {
-                        prevTableEl.classList.remove('selected');
-                    }
-                    app.selectedTable = null;
-                }
-                
-                if (app.selectedRelationship) {
-                    const prevRelEl = document.getElementById(`relationship-${app.selectedRelationship}`);
-                    if (prevRelEl) {
-                        prevRelEl.classList.remove('selected');
-                    }
-                }
-                
-                // Select new relationship
-                app.selectedRelationship = relationshipId;
-                const relEl = document.getElementById(`relationship-${relationshipId}`);
-                if (relEl) {
-                    relEl.classList.add('selected');
-                }
-                
-                renderTableList();
-            }
-
-            // Handle starting table drag
-            function handleTableDragStart(event) {
-                if (event.target.closest('.table-card-header')) {
-                    const tableId = event.currentTarget.id;
-                    selectTable(tableId);
-                    
-                    app.isDragging = true;
-                    const tableEl = document.getElementById(tableId);
-                    const rect = tableEl.getBoundingClientRect();
-                    
-                    app.dragOffsetX = event.clientX - rect.left;
-                    app.dragOffsetY = event.clientY - rect.top;
-                    
-                    event.preventDefault();
-                }
-            }
-
-            // Handle table dragging
-            function handleTableDrag(event) {
-                if (app.isDragging && app.selectedTable) {
-                    const containerRect = canvasContainer.getBoundingClientRect();
-                    const x = (event.clientX - containerRect.left - app.dragOffsetX + canvasContainer.scrollLeft) / app.zoomLevel;
-                    const y = (event.clientY - containerRect.top - app.dragOffsetY + canvasContainer.scrollTop) / app.zoomLevel;
-                    
-                    app.tables[app.selectedTable].x = x;
-                    app.tables[app.selectedTable].y = y;
-                    
-                    const tableEl = document.getElementById(app.selectedTable);
-                    tableEl.style.left = `${x}px`;
-                    tableEl.style.top = `${y}px`;
-                    
-                    // Update relationships
-                    app.relationships.forEach(rel => {
-                        if (rel.sourceTable === app.selectedTable || rel.targetTable === app.selectedTable) {
-                            renderRelationship(rel.id);
-                        }
-                    });
-                }
-            }
-
-            // Handle end of table drag
-            function handleTableDragEnd() {
-                if (app.isDragging) {
-                    app.isDragging = false;
-                    saveToBrowser();
-                }
             }
 
             // Open modal to create a new table
@@ -810,7 +694,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     saveToBrowser();
                 } else {
                     // Create new table
-                    createTable(name, 50, 50, selectedColor);
+                    createTable(name, selectedColor);
                 }
                 
                 tableModal.style.display = 'none';
@@ -1285,10 +1169,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
                 
                 // Create new table
-                const tableId = createTable(tableName, 50, 50, selectedColor);
+                const tableId = createTable(tableName, selectedColor);
                 
                 // Add columns
                 columns.forEach(column => addColumn(tableId, column));
+                
+                // The table is taller now, so it may need more room
+                canvasView.moveToFreeSpot(tableId);
                 
                 // Close modal
                 importFileModal.style.display = 'none';
@@ -1331,6 +1218,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 
                 loadSchema(schema);
+                
+                // Files without positions put every table in the same place
+                const spots = new Set(Object.values(app.tables).map(table => `${table.x},${table.y}`));
+                if (spots.size === 1 && Object.keys(app.tables).length > 1) {
+                    canvasView.arrange();
+                } else {
+                    canvasView.fitAll();
+                }
                 saveToBrowser();
                 importModal.style.display = 'none';
                 
@@ -1348,7 +1243,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 app.nextTableId = Object.keys(app.tables).length + 1;
                 app.nextRelationshipId = app.relationships.length + 1;
                 
-                // Rendering a table also draws the relationships whose tables are both on the canvas
+                canvasView.keepOnCanvas(app.tables);
                 Object.keys(app.tables).forEach(renderTable);
                 renderTableList();
             }
@@ -1361,32 +1256,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (tableEl) tableEl.remove();
                 });
                 
-                // Remove relationship elements
-                app.relationships.forEach(rel => {
-                    const lineEl = document.getElementById(`relationship-${rel.id}`);
-                    if (lineEl) lineEl.remove();
-                });
-                
                 // Reset state
                 app.tables = {};
                 app.relationships = [];
-                app.selectedTable = null;
-                app.selectedRelationship = null;
+                canvasView.reset();
                 
                 renderTableList();
-            }
-
-            // Set zoom level
-            function setZoom(level) {
-                app.zoomLevel = Math.max(0.1, Math.min(2, level));
-                canvas.style.transform = `scale(${app.zoomLevel})`;
-                canvas.style.transformOrigin = 'top left';
-                zoomLevelEl.textContent = `${Math.round(app.zoomLevel * 100)}%`;
-                
-                // Update relationship lines after zoom
-                app.relationships.forEach(rel => {
-                    renderRelationship(rel.id);
-                });
             }
 
             // Initialize the application
@@ -1473,35 +1348,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 importModalCancel.addEventListener('click', () => { importModal.style.display = 'none'; });
                 importModalImport.addEventListener('click', importSchema);
                 
-                // Canvas events
-                document.addEventListener('mousemove', handleTableDrag);
-                document.addEventListener('mouseup', handleTableDragEnd);
-                
-                canvasContainer.addEventListener('click', (event) => {
-                    if (event.target === canvas || event.target === canvasContainer) {
-                        if (app.selectedTable) {
-                            const tableEl = document.getElementById(app.selectedTable);
-                            if (tableEl) {
-                                tableEl.classList.remove('selected');
-                            }
-                            app.selectedTable = null;
-                        }
-                        
-                        if (app.selectedRelationship) {
-                            const relEl = document.getElementById(`relationship-${app.selectedRelationship}`);
-                            if (relEl) {
-                                relEl.classList.remove('selected');
-                            }
-                            app.selectedRelationship = null;
-                        }
-                        
-                        renderTableList();
-                    }
-                });
-                
                 // Zoom controls
                 zoomInBtn.addEventListener('click', () => setZoom(app.zoomLevel + 0.1));
                 zoomOutBtn.addEventListener('click', () => setZoom(app.zoomLevel - 0.1));
+                zoomLevelEl.addEventListener('click', () => setZoom(1));
+                fitAllBtn.addEventListener('click', canvasView.fitAll);
+                arrangeBtn.addEventListener('click', () => {
+                    if (Object.keys(app.tables).length > 0 &&
+                        confirm('Arrange all tables automatically? This replaces their current positions.')) {
+                        canvasView.arrange();
+                    }
+                });
                 
                 // Keyboard shortcuts
                 document.addEventListener('keydown', (event) => {
@@ -1512,11 +1369,22 @@ document.addEventListener('DOMContentLoaded', function() {
                             .some(modal => modal.style.display !== 'none');
                         const isEditing = event.target.closest('input, textarea, select');
                         
-                        if (app.selectedTable && !dialogOpen && !isEditing) {
-                            const tableId = app.selectedTable;
-                            const table = app.tables[tableId];
-                            if (confirm(`Are you sure you want to delete the table "${table.name}"?`)) {
-                                deleteTable(tableId);
+                        if (dialogOpen || isEditing || canvasView.isBusy()) return;
+                        
+                        const tableIds = [...app.selectedTables];
+                        if (tableIds.length > 0) {
+                            const label = tableIds.length === 1
+                                ? `the table "${app.tables[tableIds[0]].name}"`
+                                : `${tableIds.length} tables`;
+                            if (confirm(`Are you sure you want to delete ${label}?`)) {
+                                tableIds.forEach(deleteTable);
+                            }
+                        } else if (app.selectedRelationship) {
+                            const rel = app.relationships.find(r => r.id === app.selectedRelationship);
+                            const source = `${app.tables[rel.sourceTable].name}.${rel.sourceColumn}`;
+                            const target = `${app.tables[rel.targetTable].name}.${rel.targetColumn}`;
+                            if (confirm(`Remove the link from "${source}" to "${target}"? The columns stay.`)) {
+                                deleteRelationship(rel.id);
                             }
                         }
                     }
@@ -1535,4 +1403,5 @@ document.addEventListener('DOMContentLoaded', function() {
             // Initialize the app
             init();
             restoreFromBrowser();
-        });
+            canvasView.restoreView();
+        });

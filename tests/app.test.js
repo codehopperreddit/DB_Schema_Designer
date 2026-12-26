@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const XLSX = require('@e965/xlsx');
 
 const ROOT = path.join(__dirname, '..');
-const CONTENT_TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
+const CONTENT_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
 let server, browser, page, dialogs;
 
@@ -149,6 +149,7 @@ test('relationships are drawn as thin lines that meet the tables at any zoom', a
 
 test('the schema is still there after a refresh', async () => {
     await addUsersAndOrders();
+    const start = JSON.parse(await exportAs('json')).tables.table_2;
     const header = await page.locator('#table_2 .table-card-header span').boundingBox();
     await page.mouse.move(header.x + 5, header.y + 5);
     await page.mouse.down();
@@ -158,7 +159,7 @@ test('the schema is still there after a refresh', async () => {
     const before = await exportAs('json');
     await page.reload();
     assert.equal(await exportAs('json'), before);
-    assert.equal(JSON.parse(before).tables.table_2.x, 350);
+    assert.equal(JSON.parse(before).tables.table_2.x, start.x + 300);
     assert.equal(await page.locator('.relationship-line').count(), 1);
 
     await page.click('#clear-btn');
