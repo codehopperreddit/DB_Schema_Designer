@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
 const CONTENT_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -24,7 +24,7 @@ test.before(async () => {
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     url = `http://127.0.0.1:${server.address().port}/`;
-    browser = await chromium.launch();
+    browser = await playwright[process.env.BROWSER || 'chromium'].launch();
 });
 
 test.after(async () => {
@@ -45,8 +45,6 @@ async function newPage(address = url) {
 
 test.beforeEach(async () => {
     context = await browser.newContext({ viewport: { width: 1300, height: 800 } });
-    // Spreadsheets aren't used here
-    await context.route('https://cdn.sheetjs.com/**', route => route.fulfill({ body: '' }));
     dialogs = [];
     page = await newPage();
 });
