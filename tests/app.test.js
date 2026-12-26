@@ -8,7 +8,7 @@ const playwright = require('playwright');
 const XLSX = require('@e965/xlsx');
 
 const ROOT = path.join(__dirname, '..');
-const CONTENT_TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
+const CONTENT_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
 let server, browser, page, dialogs;
 

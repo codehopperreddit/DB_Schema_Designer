@@ -11,13 +11,16 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Create relationships: Establish foreign key relationships between tables with visual connections
 - Drag and position: Arrange your schema visually by dragging tables
 - Color coding: Assign different colors to tables for better organization
-- Autosave: Your schema is kept in this browser, so a refresh doesn't lose it
+- Autosave: Your work is kept in this browser, so a refresh doesn't lose it
+- Projects: Keep several named schemas and switch between them
+- Backups: Older versions are kept while you edit and before an import or clear, and can be restored
+- Share links: Send a schema as a link. It is packed into the link itself, so nothing is uploaded
 - Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL or MySQL
 - Zoom controls: Adjust the canvas view for better visibility
 
 # Privacy
 
-Everything runs in your browser. The schemas you draw and the spreadsheets you import are not uploaded anywhere. The schema is kept in this browser's storage, so export it as JSON to back it up or move it to another computer.
+Everything runs in your browser. The schemas you draw and the spreadsheets you import are not uploaded anywhere.
 
 # How to Use
 
@@ -26,6 +29,9 @@ Everything runs in your browser. The schemas you draw and the spreadsheets you i
 - Create relationships by marking columns as foreign keys
 - Arrange your schema by dragging tables around the canvas
 - Export your work using the Export button 
+- Rename the project at the top of the sidebar, and use Projects to start or open another
+
+Projects and backups stay in one browser on one device. Export a project as JSON to keep a copy elsewhere.
 
 # Standout Features: 
 
@@ -98,7 +104,8 @@ The app is a static site: open `index.html` or serve the folder. There is no bui
 
 - `index.html`: the page, its styles and its dialogs
 - `js/schema.js`: checking schema files and generating SQL, with no page access
-- `js/app.js`: the canvas, dialogs, file import and autosave
+- `js/app.js`: the canvas, dialogs and file import
+- `js/project*.js`: projects, autosave, backups and share links
 - `vendor/`: PapaParse (MIT) for CSV and SheetJS (Apache-2.0) for Excel
 
 The page has a Content-Security-Policy that only allows files from the site itself. Inline scripts and links to other sites' scripts won't run, so put scripts in `js/` and libraries in `vendor/`.

@@ -45,10 +45,11 @@ test.beforeEach(async () => {
     await page.addInitScript(() => {
         window.blocked = [];
         document.addEventListener('securitypolicyviolation', event => window.blocked.push(event.violatedDirective));
+        // Counts only writes that hold the schema from the wide file test
         window.saves = 0;
         const setItem = Storage.prototype.setItem;
         Storage.prototype.setItem = function (...args) {
-            window.saves++;
+            if (args[1].includes('col_0')) window.saves++;
             return setItem.apply(this, args);
         };
     });
