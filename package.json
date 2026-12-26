@@ -14,6 +14,6 @@
     "mysql2": "^3.27.0",
     "papaparse": "^5.7.2",
     "pg": "^8.23.1",
-    "playwright": "^1.63.0"
+    "playwright": "^1.66.1"
   }
 }
