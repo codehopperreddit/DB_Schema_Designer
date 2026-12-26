@@ -13,8 +13,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 dragOffsetX: 0,
                 dragOffsetY: 0,
                 zoomLevel: 1,
-                canvasOffset: { x: 0, y: 0 },
-                tooltip: null,
                 fileImport: {
                     file: null,
                     data: null,
@@ -116,26 +114,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 projects.save();
             }
 
-            // Initialize tooltip
-            function initTooltip() {
-                app.tooltip = document.createElement('div');
-                app.tooltip.className = 'tooltip';
-                document.body.appendChild(app.tooltip);
-            }
-
-            // Show tooltip
-            function showTooltip(text, x, y) {
-                app.tooltip.textContent = text;
-                app.tooltip.style.left = `${x}px`;
-                app.tooltip.style.top = `${y}px`;
-                app.tooltip.classList.add('visible');
-            }
-
-            // Hide tooltip
-            function hideTooltip() {
-                app.tooltip.classList.remove('visible');
-            }
-
             // Generate unique IDs
             function generateTableId() {
                 return `table_${app.nextTableId++}`;
@@ -146,7 +124,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // Create a new table
-            function createTable(name, x, y, color = '#3498db') {
+            function createTable(name, x, y, color = '#3498db', columns = []) {
                 const id = generateTableId();
                 
                 app.tables[id] = {
@@ -155,7 +133,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     x,
                     y,
                     color,
-                    columns: []
+                    columns
                 };
                 
                 renderTable(id);
@@ -288,6 +266,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // Delete a column
+            // eslint-disable-next-line no-unused-vars -- the page has no button for this yet
             function deleteColumn(tableId, columnIndex) {
                 const table = app.tables[tableId];
                 const column = table.columns[columnIndex];
@@ -1262,11 +1241,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                 });
                 
-                // Create new table
-                const tableId = createTable(tableName, 50, 50, selectedColor);
-                
-                // Add columns
-                columns.forEach(column => addColumn(tableId, column));
+                // Create the table with its columns in one step, so it is drawn and saved once
+                const tableId = createTable(tableName, 50, 50, selectedColor, columns);
                 
                 // Close modal
                 importFileModal.style.display = 'none';
@@ -1278,7 +1254,7 @@ document.addEventListener('DOMContentLoaded', function() {
             // Export schema
             function exportSchema() {
                 const format = exportFormat.value;
-                let output = '';
+                let output;
                 
                 if (format === 'json') {
                     output = JSON.stringify(projects.currentDocument(), null, 2);
@@ -1353,9 +1329,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Initialize the application
             function init() {
-                // Initialize tooltip
-                initTooltip();
-                
                 // Set up event listeners
                 newTableBtn.addEventListener('click', openCreateTableModal);
                 importFileBtn.addEventListener('click', openImportFileModal);

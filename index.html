@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <!-- Only files from this site may load or run. Inline scripts are blocked. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DB Schema Designer</title>
     <style>
@@ -250,11 +252,6 @@
             justify-content: center;
         }
 
-        .column-form {
-            padding: 15px;
-            border-bottom: 1px solid #eee;
-        }
-
         .form-row {
             margin-bottom: 10px;
         }
@@ -317,13 +314,6 @@
             display: flex;
             align-items: center;
             gap: 5px;
-        }
-
-        .form-actions {
-            display: flex;
-            justify-content: flex-end;
-            gap: 10px;
-            margin-top: 15px;
         }
 
         .relationship-line {
@@ -550,25 +540,6 @@
         .color-6 { background-color: #1abc9c; }
         .color-7 { background-color: #34495e; }
         .color-8 { background-color: #e67e22; }
-
-        /* Tooltip */
-        .tooltip {
-            position: absolute;
-            background-color: #333;
-            color: white;
-            padding: 5px 10px;
-            border-radius: 4px;
-            font-size: 0.8rem;
-            z-index: 1500;
-            pointer-events: none;
-            opacity: 0;
-            transition: opacity 0.2s;
-            max-width: 200px;
-        }
-
-        .tooltip.visible {
-            opacity: 1;
-        }
     </style>
     <link rel="stylesheet" href="css/projects.css">
 </head>
@@ -833,7 +804,7 @@
 
     <!-- Script -->
     <script src="vendor/papaparse-5.7.2.min.js"></script>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="vendor/xlsx-0.20.3.full.min.js"></script>
     <script src="js/schema.js"></script>
     <script src="js/project-file.js"></script>
     <script src="js/project-store.js"></script>
