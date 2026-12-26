@@ -15,6 +15,10 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL or MySQL
 - Zoom controls: Adjust the canvas view for better visibility
 
+# Privacy
+
+Everything runs in your browser. The schemas you draw and the spreadsheets you import are not uploaded anywhere. The schema is kept in this browser's storage, so export it as JSON to back it up or move it to another computer.
+
 # How to Use
 
 - Create tables with the "New Table" button
@@ -53,16 +57,61 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Set a custom table name (defaults to the filename)
 - Choose a color for your new table
 
+# JSON Format
+
+This is the format that "Export Schema" writes and "Import Schema" reads:
+
+```json
+{
+  "tables": {
+    "table_1": {
+      "name": "users",
+      "x": 50,
+      "y": 50,
+      "color": "#3498db",
+      "columns": [
+        { "name": "id", "type": "int", "isPrimaryKey": true, "isNotNull": true }
+      ]
+    },
+    "table_2": {
+      "name": "orders",
+      "x": 400,
+      "y": 50,
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "int",
+          "isForeignKey": true,
+          "references": { "table": "table_1", "column": "id" }
+        }
+      ]
+    }
+  }
+}
+```
+
+Only `tables`, each table's `name`, and each column's `name` and `type` are required. Exported files also list the foreign keys under `relationships`, which is optional when importing.
+
 # Development
 
 The app is a static site: open `index.html` or serve the folder. There is no build step.
+
+- `index.html`: the page, its styles and its dialogs
+- `js/schema.js`: checking schema files and generating SQL, with no page access
+- `js/app.js`: the canvas, dialogs, file import and autosave
+- `vendor/`: PapaParse (MIT) for CSV and SheetJS (Apache-2.0) for Excel
+
+The page has a Content-Security-Policy that only allows files from the site itself. Inline scripts and links to other sites' scripts won't run, so put scripts in `js/` and libraries in `vendor/`.
 
 To run the tests (Node.js 22):
 
 ```
 npm install
 npx playwright install chromium
+npm run lint
 npm test
 ```
+
+To use another browser, install it with `npx playwright install firefox` and run `BROWSER=firefox npm test`. `webkit`, the engine behind Safari, works the same way.
 
 To also run the exported SQL on real databases, set `POSTGRES_URL` and `MYSQL_URL` to empty test databases.
