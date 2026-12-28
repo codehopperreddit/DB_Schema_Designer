@@ -16,7 +16,6 @@
 
 .form-pair {
     display: flex;
-    align-items: flex-end;
     gap: 10px;
 }
 
@@ -105,6 +104,11 @@
 
 .export-code pre {
     color: #333;
+}
+
+/* The page sets a font on every element, which would move the colored words */
+.export-code pre span {
+    font: inherit;
 }
 
 .export-code textarea {

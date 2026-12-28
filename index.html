@@ -693,14 +693,16 @@
                         <label for="column-foreign-key">Foreign Key</label>
                     </div>
                 </div>
-                <div class="form-row form-row-spaced" id="column-default-row">
-                    <label for="column-default">Default value (optional)</label>
-                    <input type="text" id="column-default" aria-describedby="column-default-hint">
-                    <p class="form-hint" id="column-default-hint"></p>
-                </div>
-                <div class="form-row">
-                    <label for="column-comment">Comment (optional)</label>
-                    <input type="text" id="column-comment">
+                <div class="form-pair form-row-spaced">
+                    <div class="form-row" id="column-default-row">
+                        <label for="column-default">Default value (optional)</label>
+                        <input type="text" id="column-default" aria-describedby="column-default-hint">
+                        <p class="form-hint" id="column-default-hint"></p>
+                    </div>
+                    <div class="form-row">
+                        <label for="column-comment">Comment (optional)</label>
+                        <input type="text" id="column-comment">
+                    </div>
                 </div>
                 <div id="foreign-key-options" style="display: none; margin-top: 15px;">
                     <div class="form-row">
@@ -717,7 +719,7 @@
                     </div>
                     <div class="form-pair">
                         <div class="form-row">
-                            <label for="references-on-delete">When the referenced row is deleted</label>
+                            <label for="references-on-delete">If the referenced row is deleted</label>
                             <select id="references-on-delete">
                                 <option value="">Stop the change (default)</option>
                                 <option value="CASCADE">Delete this row too</option>
@@ -726,7 +728,7 @@
                             </select>
                         </div>
                         <div class="form-row">
-                            <label for="references-on-update">When the referenced key changes</label>
+                            <label for="references-on-update">If the referenced key changes</label>
                             <select id="references-on-update">
                                 <option value="">Stop the change (default)</option>
                                 <option value="CASCADE">Update this row too</option>
