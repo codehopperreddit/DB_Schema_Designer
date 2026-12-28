@@ -16,15 +16,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 isDragging: false,
                 dragOffsetX: 0,
                 dragOffsetY: 0,
-                zoomLevel: 1,
-                fileImport: {
-                    file: null,
-                    data: null,
-                    headers: [],
-                    preview: [],
-                    columnTypes: {},
-                    columnSettings: []
-                }
+                zoomLevel: 1
             };
 
             // DOM Elements
@@ -59,8 +51,6 @@ document.addEventListener('DOMContentLoaded', function() {
             const columnModalClose = document.getElementById('column-modal-close');
             const columnNameInput = document.getElementById('column-name');
             const columnTypeSelect = document.getElementById('column-type');
-            const columnLength = document.getElementById('column-length');
-            const columnLengthRow = document.getElementById('column-length-row');
             const columnPrimaryKey = document.getElementById('column-primary-key');
             const columnNotNull = document.getElementById('column-not-null');
             const columnForeignKey = document.getElementById('column-foreign-key');
@@ -69,28 +59,6 @@ document.addEventListener('DOMContentLoaded', function() {
             const referencesColumn = document.getElementById('references-column');
             const foreignKeyHint = document.getElementById('foreign-key-hint');
 
-            // Import File Modal
-            const importFileModal = document.getElementById('import-file-modal');
-            const importFileModalClose = document.getElementById('import-file-modal-close');
-            const importFileModalCancel = document.getElementById('import-file-modal-cancel');
-            const importFileModalCreate = document.getElementById('import-file-modal-create');
-            const importFileInput = document.getElementById('import-file');
-            const fileName = document.getElementById('file-name');
-            const importProgress = document.getElementById('import-progress');
-            const fileProgressBar = document.getElementById('file-progress-bar');
-            const dataPreviewContainer = document.getElementById('data-preview-container');
-            const dataPreview = document.getElementById('data-preview');
-            const tableNameFromFile = document.getElementById('table-name-from-file');
-            const columnSettings = document.getElementById('column-settings');
-            const importFileColorOptions = document.querySelectorAll('#import-file-modal .color-option');
-
-            const exportModal = document.getElementById('export-modal');
-            const exportModalClose = document.getElementById('export-modal-close');
-            const exportModalCloseBtn = document.getElementById('export-modal-close-btn');
-            const exportFormat = document.getElementById('export-format');
-            const exportOutput = document.getElementById('export-output');
-            const exportCopy = document.getElementById('export-copy');
-            const exportDownload = document.getElementById('export-download');
 
             const importModal = document.getElementById('import-modal');
             const importModalClose = document.getElementById('import-modal-close');
@@ -156,7 +124,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // Create a new table
-            function createTable(name, x, y, color = DEFAULT_COLOR, columns = []) {
+            function createTable(name, x, y, color = DEFAULT_COLOR) {
                 const id = generateTableId();
                 
                 app.tables[id] = {
@@ -165,7 +133,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     x,
                     y,
                     color,
-                    columns
+                    columns: []
                 };
                 
                 renderTable(id);
@@ -222,9 +190,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     UI.toast('Enter a table name.');
                     return false;
                 }
-                const isTaken = Object.values(app.tables).some(table =>
-                    table.id !== tableId && table.name.toLowerCase() === name.toLowerCase());
-                if (isTaken) {
+                if (Schema.hasTable(app.tables, name, tableId)) {
                     UI.toast(`There is already a table named "${name}".`);
                     return false;
                 }
@@ -239,10 +205,13 @@ document.addEventListener('DOMContentLoaded', function() {
             function duplicateTable(tableId) {
                 const table = app.tables[tableId];
                 const name = LinkRules.copyName(table.name, Object.values(app.tables).map(other => other.name));
-                const { columns, ...settings } = structuredClone(table);
-                const copyId = createTable(name, table.x + 40, table.y + 40, table.color, columns);
-                // Keep settings that createTable doesn't know
-                app.tables[copyId] = { ...settings, ...app.tables[copyId] };
+                // Leave out the link to imported rows, or the export would add them to both tables
+                const { importId, ...copy } = structuredClone(table);
+                const { columns } = copy;
+                columns.forEach(column => { delete column.importField; });
+                const copyId = generateTableId();
+                app.tables[copyId] = { ...copy, id: copyId, name, x: table.x + 40, y: table.y + 40 };
+                renderTable(copyId);
                 
                 columns.forEach(column => {
                     if (!column.references) return;
@@ -271,6 +240,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Point relationships and foreign keys at a column's new name
             function renameColumnReferences(tableId, oldName, newName) {
+                Schema.renameIndexColumn(app.tables[tableId], oldName, newName);
+                
                 app.relationships.forEach(rel => {
                     if (rel.sourceTable === tableId && rel.sourceColumn === oldName) {
                         rel.sourceColumn = newName;
@@ -318,6 +289,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     ));
                 
                 // Update column
+                if (Number.isInteger(oldColumn.importField)) updatedColumn.importField = oldColumn.importField;
                 table.columns[columnIndex] = updatedColumn;
                 
                 if (oldColumn.name !== updatedColumn.name) {
@@ -369,6 +341,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Remove the column
                 table.columns.splice(columnIndex, 1);
+                Schema.removeIndexColumn(table, column.name);
                 clearReferences(ref => ref.table === tableId && ref.column === column.name);
                 renderTable(tableId);
                 saveToBrowser();
@@ -401,6 +374,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 copy.isPrimaryKey = false;
                 // Databases allow one auto-increment column, and it has to be a key
                 delete copy.isAutoIncrement;
+                // Imported rows belong to the original
+                delete copy.importField;
+                // A shared constraint name would make the copy part of the same foreign key
+                if (copy.references) delete copy.references.name;
                 
                 columns.splice(columnIndex + 1, 0, copy);
                 if (copy.references) {
@@ -410,28 +387,39 @@ document.addEventListener('DOMContentLoaded', function() {
                 saveToBrowser();
             }
 
-            // Turn a foreign key back into a plain column
+            // The columns of the foreign key that a relationship belongs to. Columns with the same
+            // constraint name form one key.
+            function foreignKeyColumns(rel) {
+                const { columns } = app.tables[rel.sourceTable];
+                const { references } = columns.find(column => column.name === rel.sourceColumn);
+                return columns.filter(column => column.name === rel.sourceColumn || (references.name &&
+                    column.references?.name === references.name && column.references.table === references.table));
+            }
+
+            // Turn a foreign key back into plain columns
             function deleteRelationship(relationshipId) {
                 const rel = app.relationships.find(r => r.id === relationshipId);
                 const { columns } = app.tables[rel.sourceTable];
-                const index = columns.findIndex(column => column.name === rel.sourceColumn);
                 app.selectedRelationship = null;
-                updateColumn(rel.sourceTable, index, { ...columns[index], isForeignKey: false, references: null });
+                foreignKeyColumns(rel).forEach(column => {
+                    updateColumn(rel.sourceTable, columns.indexOf(column), { ...column, isForeignKey: false, references: null });
+                });
             }
 
             function confirmDeleteRelationship(relationshipId) {
                 const rel = app.relationships.find(r => r.id === relationshipId);
-                const source = `${app.tables[rel.sourceTable].name}.${rel.sourceColumn}`;
-                const target = `${app.tables[rel.targetTable].name}.${rel.targetColumn}`;
-                if (confirm(`Remove the link from "${source}" to "${target}"? The columns stay.`)) {
+                const columns = foreignKeyColumns(rel);
+                const listOf = (tableId, names) => `"${app.tables[tableId].name}.${names.join(', ')}"`;
+                const source = listOf(rel.sourceTable, columns.map(column => column.name));
+                const target = listOf(rel.targetTable, columns.map(column => column.references.column));
+                if (confirm(`Remove the link from ${source} to ${target}? The columns stay.`)) {
                     deleteRelationship(relationshipId);
                 }
             }
 
             // A copy of the column with another type, at that type's default size
             function withType(column, type) {
-                const size = type === 'varchar' ? { length: Schema.DEFAULT_VARCHAR_LENGTH } : {};
-                return LinkRules.withTypeOf(column, { type, ...size });
+                return LinkRules.withTypeOf(column, { ...Schema.resolveType({ type }), type });
             }
 
             // Add a column, or change the one at `columnIndex`, after checking its name and the
@@ -457,7 +445,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     const isNewLink = !oldColumn || !oldColumn.references ||
                         oldColumn.references.table !== target.id || oldColumn.references.column !== targetColumn.name;
                     
-                    if (isNewLink && !LinkRules.isKey(target, targetColumn.name) &&
+                    if (isNewLink && !LinkRules.canLinkTo(target, column.references) &&
                         !confirm(`"${targetLabel}" is not a primary key on its own or a unique column, so most databases will reject this foreign key. Save it anyway?`)) {
                         return false;
                     }
@@ -847,6 +835,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 tableModalTitle.textContent = 'Create a table';
                 tableModalSave.textContent = 'Create table';
                 tableNameInput.value = '';
+                ColumnSettings.showIndexes(null);
                 
                 setChosenColor(colorOptions, DEFAULT_COLOR);
                 
@@ -862,16 +851,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 tableModalTitle.textContent = 'Edit table';
                 tableModalSave.textContent = 'Save changes';
                 tableNameInput.value = table.name;
+                ColumnSettings.showIndexes(table);
                 
                 setChosenColor(colorOptions, table.color);
                 
                 UI.openDialog(tableModal);
                 tableNameInput.focus();
-            }
-
-            // Only varchar columns have a length
-            function updateLengthVisibility() {
-                columnLengthRow.style.display = columnTypeSelect.value === 'varchar' ? 'block' : 'none';
             }
 
             // Imported schemas can use types that aren't in the list
@@ -900,8 +885,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const column = target && target.columns.find(other => other.name === referencesColumn.value);
                 if (!column) return;
                 setColumnType(column.type);
-                columnLength.value = column.length || Schema.DEFAULT_VARCHAR_LENGTH;
-                updateLengthVisibility();
+                ColumnSettings.showType(column);
             }
 
             // Open modal to add a column
@@ -916,8 +900,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 app.typeChosen = false;
                 columnModalSaveAnother.style.display = '';
                 columnModalDelete.style.display = 'none';
-                columnLength.value = Schema.DEFAULT_VARCHAR_LENGTH;
-                updateLengthVisibility();
+                ColumnSettings.showColumn({ type: 'int' });
                 columnPrimaryKey.checked = false;
                 columnNotNull.checked = false;
                 columnForeignKey.checked = false;
@@ -946,8 +929,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 setColumnType(column.type);
                 columnModalSaveAnother.style.display = 'none';
                 columnModalDelete.style.display = '';
-                columnLength.value = column.length || Schema.DEFAULT_VARCHAR_LENGTH;
-                updateLengthVisibility();
+                ColumnSettings.showColumn(column);
                 columnPrimaryKey.checked = column.isPrimaryKey;
                 columnNotNull.checked = column.isNotNull;
                 columnForeignKey.checked = column.isForeignKey;
@@ -1011,6 +993,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     UI.fieldError(tableNameInput, 'Enter a table name.');
                     return;
                 }
+                if (Schema.hasTable(app.tables, name, app.editingTable)) {
+                    UI.fieldError(tableNameInput, `There is already a table named "${name}".`);
+                    return;
+                }
                 
                 const currentColor = app.editingTable ? app.tables[app.editingTable].color : DEFAULT_COLOR;
                 const selectedColor = getChosenColor(colorOptions, currentColor);
@@ -1019,6 +1005,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     // Update existing table
                     app.tables[app.editingTable].name = name;
                     app.tables[app.editingTable].color = selectedColor;
+                    ColumnSettings.saveIndexes(app.tables[app.editingTable]);
                     renderTable(app.editingTable);
                     renderTableList();
                     saveToBrowser();
@@ -1038,9 +1025,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 const isNotNull = columnNotNull.checked;
                 const isForeignKey = columnForeignKey.checked;
                 
-                const length = Number(columnLength.value);
-                if (type === 'varchar' && !Schema.isValidLength(length)) {
-                    UI.fieldError(columnLength, `Enter a length from 1 to ${Schema.MAX_VARCHAR_LENGTH}.`);
+                const settings = ColumnSettings.readColumn(type);
+                if (settings.error) {
+                    UI.fieldError(settings.field, settings.error);
                     return false;
                 }
                 
@@ -1054,449 +1041,72 @@ document.addEventListener('DOMContentLoaded', function() {
                     
                     references = {
                         table: referencesTable.value,
-                        column: referencesColumn.value
+                        column: referencesColumn.value,
+                        ...ColumnSettings.readReference()
                     };
                 }
                 
-                // Start from the old column, to keep settings this form doesn't show
-                const oldColumn = app.editingColumn === null ? null : app.tables[app.editingTable].columns[app.editingColumn];
-                const base = !oldColumn || oldColumn.type === type ? oldColumn : LinkRules.withTypeOf(oldColumn, { type });
                 const column = {
-                    ...base,
                     name,
                     type,
                     isPrimaryKey,
                     isNotNull,
                     isForeignKey,
-                    references
+                    references,
+                    ...settings.values
                 };
-                
-                if (type === 'varchar') {
-                    column.length = length;
-                }
                 
                 const showNameError = message => UI.fieldError(columnNameInput, message);
                 if (!changeColumn(app.editingTable, app.editingColumn, column, showNameError)) return false;
+                
+                // Look the column up, because the checks can save it with another type
+                const { columns } = app.tables[app.editingTable];
+                const saved = columns[app.editingColumn ?? columns.length - 1];
+                if (ColumnSettings.shareRules(app.tables[app.editingTable], saved)) {
+                    saveToBrowser();
+                }
                 
                 UI.closeDialog(columnModal);
                 return true;
             }
 
-            // Open import file modal
-            function openImportFileModal() {
-                // Reset state
-                app.fileImport = {
-                    file: null,
-                    data: null,
-                    headers: [],
-                    preview: [],
-                    columnTypes: {},
-                    columnSettings: []
+            // Add imported tables, each with a name, color and columns, where there is room for them.
+            // Relationships refer to tables by position in the list, or by id if already on the canvas.
+            function addImportedTables(tables, relationships) {
+                const ids = tables.map(table => {
+                    const id = generateTableId();
+                    app.tables[id] = { ...table, id, x: 0, y: 0 };
+                    renderTable(id);
+                    return id;
+                });
+                
+                const boxOf = id => {
+                    const { offsetWidth, offsetHeight } = document.getElementById(id);
+                    return { x: app.tables[id].x, y: app.tables[id].y, width: offsetWidth, height: offsetHeight };
                 };
-                
-                // Reset UI
-                importFileInput.value = '';
-                fileName.textContent = '';
-                importProgress.style.display = 'none';
-                dataPreviewContainer.style.display = 'none';
-                dataPreview.innerHTML = '';
-                tableNameFromFile.value = '';
-                columnSettings.innerHTML = '';
-                importFileModalCreate.disabled = true;
-                
-                setChosenColor(importFileColorOptions, DEFAULT_COLOR);
-                
-                UI.openDialog(importFileModal);
-            }
-
-            // Handle file selection
-            function handleFileSelect(event) {
-                const file = event.target.files[0];
-                if (!file) return;
-                
-                app.fileImport.file = file;
-                fileName.textContent = file.name;
-                
-                // Auto-fill table name from filename
-                const nameWithoutExtension = file.name.replace(/\.[^/.]+$/, "");
-                tableNameFromFile.value = nameWithoutExtension.toLowerCase().replace(/[^a-z0-9_]/g, '_');
-                
-                // Show progress
-                importProgress.style.display = 'block';
-                fileProgressBar.style.width = '0%';
-                
-                // Process the file
-                processFile(file);
-            }
-
-            // Process uploaded file
-            function processFile(file) {
-                // Check file type
-                const fileType = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'excel';
-                
-                if (fileType === 'csv') {
-                    // Parse CSV
-                    Papa.parse(file, {
-                        header: true,
-                        dynamicTyping: true,
-                        skipEmptyLines: true,
-                        complete: handleParsedData,
-                        // No step callback: with one, Papa doesn't pass the rows to complete
-                        error: handleParseError
-                    });
-                } else {
-                    // Parse Excel
-                    const reader = new FileReader();
-                    
-                    reader.onprogress = function(event) {
-                        if (event.lengthComputable) {
-                            const progress = Math.round((event.loaded / event.total) * 100);
-                            fileProgressBar.style.width = `${progress}%`;
-                        }
-                    };
-                    
-                    reader.onload = function(e) {
-                        try {
-                            const data = new Uint8Array(e.target.result);
-                            const workbook = XLSX.read(data, { type: 'array', cellDates: true });
-                            
-                            // Get first sheet
-                            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-                            
-                            // Convert to JSON
-                            const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
-                            
-                            // Process data
-                            if (jsonData.length > 0) {
-                                const headers = jsonData[0];
-                                const rows = jsonData.slice(1);
-                                
-                                // Format data for the handler
-                                const formattedData = {
-                                    data: rows.map(row => {
-                                        const obj = {};
-                                        headers.forEach((header, i) => {
-                                            obj[header] = row[i];
-                                        });
-                                        return obj;
-                                    }),
-                                    meta: { fields: headers }
-                                };
-                                
-                                handleParsedData(formattedData);
-                            } else {
-                                handleParseError({ message: 'Empty file or no data found' });
-                            }
-                        } catch (error) {
-                            handleParseError(error);
-                        }
-                    };
-                    
-                    reader.onerror = function() {
-                        handleParseError({ message: 'Error reading file' });
-                    };
-                    
-                    reader.readAsArrayBuffer(file);
-                }
-            }
-
-            // Handle parsed data
-            function handleParsedData(results) {
-                // Store data
-                app.fileImport.data = results.data;
-                app.fileImport.headers = results.meta.fields || [];
-                
-                // Get a preview of the data (up to 5 rows)
-                app.fileImport.preview = results.data.slice(0, 5);
-                
-                // Determine column types
-                inferColumnTypes();
-                
-                // Render preview
-                renderDataPreview();
-                
-                // Hide progress
-                importProgress.style.display = 'none';
-                
-                // Show preview container
-                dataPreviewContainer.style.display = 'block';
-                
-                // Enable create button
-                importFileModalCreate.disabled = false;
-            }
-
-            // Handle parse error
-            function handleParseError(error) {
-                console.error('Error parsing file:', error);
-                UI.fieldError(importFileInput, `This file could not be read: ${error.message}`);
-                importProgress.style.display = 'none';
-            }
-
-            // Infer column types from data
-            function inferColumnTypes() {
-                const columnTypes = {};
-                const headers = app.fileImport.headers;
-                const data = app.fileImport.data;
-                
-                // Start again if another file was already chosen
-                app.fileImport.columnSettings = [];
-                
-                headers.forEach(header => {
-                    // Default to varchar
-                    let inferredType = 'varchar';
-                    let isId = false;
-                    let hasNull = false;
-                    
-                    // Check if it's an ID column
-                    if (header.toLowerCase() === 'id' || header.toLowerCase().endsWith('_id')) {
-                        isId = true;
-                    }
-                    
-                    // Sample data for type inference
-                    const sampleSize = Math.min(data.length, 20);
-                    const samples = [];
-                    
-                    for (let i = 0; i < sampleSize; i++) {
-                        const value = data[i][header];
-                        if (value !== undefined && value !== null) {
-                            samples.push(value);
-                        } else {
-                            hasNull = true;
-                        }
-                    }
-                    
-                    // Check if all values are numbers
-                    const allNumbers = samples.every(val => typeof val === 'number' || !isNaN(parseFloat(val)));
-                    
-                    // Check if all values are boolean
-                    const allBooleans = samples.every(val => 
-                        typeof val === 'boolean' || 
-                        val === 0 || val === 1 || 
-                        val === '0' || val === '1' || 
-                        val === 'true' || val === 'false' || 
-                        val === 'True' || val === 'False'
-                    );
-                    
-                    // Check if all values look like dates
-                    const dateRegex = /^\d{4}-\d{2}-\d{2}$|^\d{4}\/\d{2}\/\d{2}$|^\d{2}-\d{2}-\d{4}$|^\d{2}\/\d{2}\/\d{4}$/;
-                    const allDates = samples.every(val => {
-                        if (typeof val === 'string') {
-                            return dateRegex.test(val) || !isNaN(Date.parse(val));
-                        } else if (val instanceof Date) {
-                            return true;
-                        }
-                        return false;
-                    });
-                    
-                    // Check if all values are short enough for varchar
-                    const allShortTexts = samples.every(val => 
-                        typeof val !== 'string' || val.length <= 255
-                    );
-                    
-                    // Infer type based on checks
-                    if (isId) {
-                        inferredType = 'int';
-                    } else if (allBooleans) {
-                        inferredType = 'boolean';
-                    } else if (allDates) {
-                        inferredType = 'date';
-                    } else if (allNumbers) {
-                        // Check if all integers
-                        const allIntegers = samples.every(val => {
-                            const num = parseFloat(val);
-                            return num === Math.floor(num);
-                        });
-                        
-                        inferredType = allIntegers ? 'int' : 'float';
-                    } else if (!allShortTexts) {
-                        inferredType = 'text';
-                    }
-                    
-                    // Store inferred type
-                    columnTypes[header] = inferredType;
-                    
-                    // Create column settings
-                    app.fileImport.columnSettings.push({
-                        original: header,
-                        name: header.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
-                        type: inferredType,
-                        isPrimaryKey: isId && header.toLowerCase() === 'id',
-                        isNotNull: !hasNull,
-                        include: true
-                    });
+                const boxes = Object.keys(app.tables).filter(id => !ids.includes(id)).map(boxOf);
+                const maxX = Math.max(1000, canvasContainer.clientWidth / app.zoomLevel);
+                ids.forEach(id => {
+                    const box = ImportCore.findFreeSpot(boxOf(id), boxes, maxX);
+                    boxes.push(box);
+                    app.tables[id].x = box.x;
+                    app.tables[id].y = box.y;
                 });
                 
-                app.fileImport.columnTypes = columnTypes;
-            }
-
-            // Render data preview
-            function renderDataPreview() {
-                const headers = app.fileImport.headers;
-                const preview = app.fileImport.preview;
-                
-                // Create table header
-                let tableHtml = '<thead><tr>';
-                headers.forEach(header => {
-                    tableHtml += `<th>${escapeHtml(header)}</th>`;
+                relationships.forEach(({ source, sourceColumn, target, targetColumn }) => {
+                    const sourceId = ids[source];
+                    const targetId = ids[target] || target;
+                    const column = app.tables[sourceId].columns.find(({ name }) => name === sourceColumn);
+                    column.isForeignKey = true;
+                    column.references = { table: targetId, column: targetColumn };
+                    createRelationship(sourceId, sourceColumn, targetId, targetColumn);
                 });
-                tableHtml += '</tr></thead>';
                 
-                // Create table body
-                tableHtml += '<tbody>';
-                preview.forEach(row => {
-                    tableHtml += '<tr>';
-                    headers.forEach(header => {
-                        const value = row[header];
-                        tableHtml += `<td>${value !== undefined && value !== null ? escapeHtml(value) : ''}</td>`;
-                    });
-                    tableHtml += '</tr>';
-                });
-                tableHtml += '</tbody>';
-                
-                dataPreview.innerHTML = tableHtml;
-                
-                // Render column settings
-                renderColumnSettings();
-            }
-
-            // Render column settings
-            function renderColumnSettings() {
-                columnSettings.innerHTML = '';
-                
-                app.fileImport.columnSettings.forEach((column, index) => {
-                    const columnSettingItem = document.createElement('div');
-                    columnSettingItem.className = 'column-setting-item';
-                    
-                    columnSettingItem.innerHTML = `
-                        <div class="form-check">
-                            <input type="checkbox" id="include-column-${index}" ${column.include ? 'checked' : ''}>
-                            <label for="include-column-${index}">Include</label>
-                        </div>
-                        <div class="column-name-input">
-                            <input type="text" id="column-name-${index}" value="${escapeHtml(column.name)}" placeholder="Column name" aria-label="Column name">
-                        </div>
-                        <div class="column-type-select">
-                            <select id="column-type-${index}" aria-label="Data type of ${escapeHtml(column.name)}">
-                                <option value="int" ${column.type === 'int' ? 'selected' : ''}>int</option>
-                                <option value="varchar" ${column.type === 'varchar' ? 'selected' : ''}>varchar</option>
-                                <option value="text" ${column.type === 'text' ? 'selected' : ''}>text</option>
-                                <option value="boolean" ${column.type === 'boolean' ? 'selected' : ''}>boolean</option>
-                                <option value="date" ${column.type === 'date' ? 'selected' : ''}>date</option>
-                                <option value="datetime" ${column.type === 'datetime' ? 'selected' : ''}>datetime</option>
-                                <option value="float" ${column.type === 'float' ? 'selected' : ''}>float</option>
-                                <option value="double" ${column.type === 'double' ? 'selected' : ''}>double</option>
-                                <option value="decimal" ${column.type === 'decimal' ? 'selected' : ''}>decimal</option>
-                                <option value="json" ${column.type === 'json' ? 'selected' : ''}>json</option>
-                                <option value="blob" ${column.type === 'blob' ? 'selected' : ''}>blob</option>
-                            </select>
-                        </div>
-                        <div class="column-options">
-                            <div class="form-check">
-                                <input type="checkbox" id="primary-key-${index}" ${column.isPrimaryKey ? 'checked' : ''}>
-                                <label for="primary-key-${index}">Primary key</label>
-                            </div>
-                            <div class="form-check">
-                                <input type="checkbox" id="not-null-${index}" ${column.isNotNull ? 'checked' : ''}>
-                                <label for="not-null-${index}">Required</label>
-                            </div>
-                        </div>
-                    `;
-                    
-                    columnSettings.appendChild(columnSettingItem);
-                    
-                    // Add event listeners
-                    const includeCheckbox = columnSettingItem.querySelector(`#include-column-${index}`);
-                    const nameInput = columnSettingItem.querySelector(`#column-name-${index}`);
-                    const typeSelect = columnSettingItem.querySelector(`#column-type-${index}`);
-                    const primaryKeyCheckbox = columnSettingItem.querySelector(`#primary-key-${index}`);
-                    const notNullCheckbox = columnSettingItem.querySelector(`#not-null-${index}`);
-                    
-                    includeCheckbox.addEventListener('change', () => {
-                        app.fileImport.columnSettings[index].include = includeCheckbox.checked;
-                    });
-                    
-                    nameInput.addEventListener('input', () => {
-                        app.fileImport.columnSettings[index].name = nameInput.value;
-                    });
-                    
-                    typeSelect.addEventListener('change', () => {
-                        app.fileImport.columnSettings[index].type = typeSelect.value;
-                    });
-                    
-                    primaryKeyCheckbox.addEventListener('change', () => {
-                        app.fileImport.columnSettings[index].isPrimaryKey = primaryKeyCheckbox.checked;
-                    });
-                    
-                    notNullCheckbox.addEventListener('change', () => {
-                        app.fileImport.columnSettings[index].isNotNull = notNullCheckbox.checked;
-                    });
-                });
-            }
-
-            // Create table from file data
-            function createTableFromFile() {
-                const tableName = tableNameFromFile.value.trim();
-                
-                if (!tableName) {
-                    UI.fieldError(tableNameFromFile, 'Enter a table name.');
-                    return;
-                }
-                
-                // Check the column names before creating anything
-                const columns = [];
-                for (const [index, column] of app.fileImport.columnSettings.entries()) {
-                    if (!column.include) continue;
-                    
-                    const name = column.name.trim();
-                    const nameInput = document.getElementById(`column-name-${index}`);
-                    if (!name) {
-                        UI.fieldError(nameInput, 'Enter a name, or untick Include.');
-                        return;
-                    }
-                    if (Schema.hasColumn(columns, name)) {
-                        UI.fieldError(nameInput, `Two columns are named "${name}". Rename one of them.`);
-                        return;
-                    }
-                    
-                    const newColumn = {
-                        name,
-                        type: column.type,
-                        isPrimaryKey: column.isPrimaryKey,
-                        isNotNull: column.isNotNull,
-                        isForeignKey: false,
-                        references: null
-                    };
-                    if (column.type === 'varchar') {
-                        newColumn.length = Schema.DEFAULT_VARCHAR_LENGTH;
-                    }
-                    columns.push(newColumn);
-                }
-                
-                const selectedColor = getChosenColor(importFileColorOptions, DEFAULT_COLOR);
-                
-                // Create the table with its columns in one step, so it is drawn and saved once
-                const tableId = createTable(tableName, 50, 50, selectedColor, columns);
-                
-                // Close modal
-                UI.closeDialog(importFileModal);
-                
-                // Select the new table
-                selectTable(tableId);
-            }
-
-            // Export schema
-            function exportSchema() {
-                const format = exportFormat.value;
-                let output;
-                
-                if (format === 'json') {
-                    output = JSON.stringify(projects.currentDocument(), null, 2);
-                } else {
-                    output = Schema.toSql(app, format === 'sqlMysql' ? 'mysql' : 'postgres');
-                }
-                
-                exportOutput.value = output;
-                UI.openDialog(exportModal);
+                ids.forEach(renderTable);
+                renderTableList();
+                saveToBrowser();
+                selectTable(ids[0]);
+                document.getElementById(ids[0]).scrollIntoView({ block: 'nearest', inline: 'nearest' });
             }
 
             // Import schema
@@ -1568,11 +1178,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Set up event listeners
                 newTableBtn.addEventListener('click', openCreateTableModal);
                 document.getElementById('welcome-new-table').addEventListener('click', openCreateTableModal);
-                document.getElementById('welcome-import-file').addEventListener('click', openImportFileModal);
+                document.getElementById('welcome-import-file').addEventListener('click', ImportDialog.open);
                 document.getElementById('welcome-import-schema').addEventListener('click', () => importBtn.click());
                 tableSearch.addEventListener('input', renderTableList);
-                importFileBtn.addEventListener('click', openImportFileModal);
-                exportBtn.addEventListener('click', exportSchema);
+                importFileBtn.addEventListener('click', ImportDialog.open);
+                exportBtn.addEventListener('click', ExportScreen.open);
                 importBtn.addEventListener('click', () => {
                     importData.value = '';
                     importSchemaFile.value = '';
@@ -1606,7 +1216,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 columnTypeSelect.addEventListener('change', () => {
                     app.typeChosen = true;
-                    updateLengthVisibility();
                 });
                 
                 columnForeignKey.addEventListener('change', () => {
@@ -1621,25 +1230,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 referencesColumn.addEventListener('change', matchReferencedType);
                 
                 // Import File modal
-                importFileInput.addEventListener('change', handleFileSelect);
-                importFileModalClose.addEventListener('click', () => { UI.closeDialog(importFileModal); });
-                importFileModalCancel.addEventListener('click', () => { UI.closeDialog(importFileModal); });
-                importFileModalCreate.addEventListener('click', createTableFromFile);
+                ImportDialog.init({ getTables: () => Object.values(app.tables), addTables: addImportedTables });
                 
-                // Export modal
-                exportFormat.addEventListener('change', exportSchema);
-                exportModalClose.addEventListener('click', () => { UI.closeDialog(exportModal); });
-                exportModalCloseBtn.addEventListener('click', () => { UI.closeDialog(exportModal); });
-                
-                exportCopy.addEventListener('click', async () => {
-                    UI.toast(await Projects.copyFrom(exportOutput)
-                        ? 'Copied'
-                        : 'Copying was blocked. The text is selected, so press Ctrl+C or Cmd+C.');
-                });
-                
-                exportDownload.addEventListener('click', () => {
-                    Projects.download(exportOutput.value, ProjectFile.fileName(projects.name, exportFormat.value));
-                });
+                ColumnSettings.init();
+                ExportScreen.init(app, projects);
                 
                 // Import modal
                 importModalClose.addEventListener('click', () => { UI.closeDialog(importModal); });

@@ -58,3 +58,18 @@ test('names for copies and lists', () => {
     assert.equal(LinkRules.listNames(['a', 'b', 'c', 'd']), 'a, b, c and d');
     assert.equal(LinkRules.listNames(['a', 'b', 'c', 'd', 'e']), 'a, b, c and 2 more');
 });
+
+test('a named foreign key can point at part of a longer key', () => {
+    const line = { columns: [column('order_id', 'int', { isPrimaryKey: true }), column('line', 'int', { isPrimaryKey: true }), column('note')] };
+    assert.equal(LinkRules.canLinkTo(line, { column: 'line' }), false);
+    assert.equal(LinkRules.canLinkTo(line, { column: 'line', name: 'fk_line' }), true);
+    assert.equal(LinkRules.canLinkTo(line, { column: 'note', name: 'fk_line' }), false);
+});
+
+test('changing the type drops settings the new type cannot have', () => {
+    const id = { name: 'id', type: 'int', isAutoIncrement: true, isUnique: true };
+    assert.deepEqual(LinkRules.withTypeOf(id, { type: 'text' }), { name: 'id', type: 'text', isUnique: true });
+    const count = { name: 'count', type: 'int', default: '0' };
+    assert.equal(LinkRules.withTypeOf(count, { type: 'bigint' }).default, '0');
+    assert.equal('default' in LinkRules.withTypeOf(count, { type: 'date' }), false);
+});

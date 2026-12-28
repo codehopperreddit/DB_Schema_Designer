@@ -58,7 +58,8 @@
         // The file input sits on top of its button, so its message goes below both
         (field.closest('.file-input-wrapper') || field).after(error);
         field.setAttribute('aria-invalid', 'true');
-        field.setAttribute('aria-describedby', error.id);
+        // After any hint the field already has
+        field.setAttribute('aria-describedby', [field.getAttribute('aria-describedby'), error.id].filter(Boolean).join(' '));
         field.focus();
 
         const clear = () => clearFieldError(field);
@@ -69,7 +70,9 @@
     function clearFieldError(field) {
         document.getElementById(`${field.id}-error`)?.remove();
         field.removeAttribute('aria-invalid');
-        field.removeAttribute('aria-describedby');
+        const hint = (field.getAttribute('aria-describedby') || '').replace(`${field.id}-error`, '').trim();
+        if (hint) field.setAttribute('aria-describedby', hint);
+        else field.removeAttribute('aria-describedby');
     }
 
     function clearErrors(container) {

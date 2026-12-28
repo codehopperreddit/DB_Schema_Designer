@@ -267,6 +267,34 @@ test('columns and tables can be duplicated', async () => {
     assert.equal(tables.table_2.columns[2].references.table, 'table_2');
 });
 
+test('a copied column keeps its settings, but not its place in a combined foreign key', async () => {
+    const part = name => ({ name, type: 'int', isForeignKey: true, isUnique: name === 'a', comment: name,
+        references: { table: 'u', column: name, name: 'fk_pair', onDelete: 'CASCADE' } });
+    await open([{ name: 'a', type: 'int', isPrimaryKey: true }, { name: 'b', type: 'int', isPrimaryKey: true }], [part('a'), part('b')]);
+    await page.click(`${row('table_2', 0)} .column-menu-btn`);
+    await menuItem('Duplicate').click();
+    const copy = (await schema()).tables.table_2.columns[1];
+    assert.deepEqual([copy.name, copy.isUnique, copy.comment], ['a_copy', true, 'a']);
+    assert.deepEqual(copy.references, { table: 'table_1', column: 'a', onDelete: 'CASCADE' });
+
+    // Removing a combined foreign key removes all of its columns' links
+    await page.locator('.relationship-line').first().dispatchEvent('click');
+    await page.keyboard.press('Delete');
+    assert.match(dialogs.at(-1), /"orders\.a, b" to "users\.a, b"/);
+    const { tables } = await schema();
+    assert.deepEqual(tables.table_2.columns.map(column => column.isForeignKey), [false, true, false]);
+});
+
+test('unticking a setting in the dialog removes it', async () => {
+    await open([{ ...id, isUnique: true, comment: 'x' }]);
+    await openRow('table_1', 0);
+    await page.uncheck('#column-unique');
+    await page.fill('#column-comment', '');
+    await page.click('#column-modal-save');
+    const [column] = (await schema()).tables.table_1.columns;
+    assert.deepEqual(['isUnique' in column, 'comment' in column], [false, false]);
+});
+
 test('the right-click menu works with the mouse and the keyboard', async () => {
     await open();
     await page.click('#table_1 .table-card-header', { button: 'right' });

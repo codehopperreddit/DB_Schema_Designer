@@ -2,43 +2,41 @@
 // foreign keys an edit would break.
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory();
+        module.exports = factory(require('./schema.js'));
     } else {
-        root.LinkRules = factory();
+        root.LinkRules = factory(root.Schema);
     }
-})(typeof self !== 'undefined' ? self : this, function () {
-    // Other names for a type in the list. Auto-incrementing types hold plain integers.
-    const SAME_TYPES = {
-        integer: 'int', serial: 'int', bigserial: 'bigint', smallserial: 'smallint',
-        'character varying': 'varchar', char: 'varchar', character: 'varchar',
-        numeric: 'decimal', timestamp: 'datetime', 'double precision': 'double'
-    };
+})(typeof self !== 'undefined' ? self : this, function (Schema) {
     // Everything that belongs to a type rather than to the column
     const SIZE_SETTINGS = ['length', 'precision', 'scale'];
 
+    // The type without its size. char and varchar can be linked to each other.
     function typeFamily(column) {
-        const type = column.type.toLowerCase().replace(/\(.*\)/, '').trim();
-        return SAME_TYPES[type] || type;
+        const { type } = Schema.resolveType(column);
+        return type === 'char' ? 'varchar' : type;
     }
 
     const sameType = (a, b) => typeFamily(a) === typeFamily(b);
 
     // Whether a foreign key can point at this column alone
-    function isKey(table, columnName) {
-        const primaryKey = table.columns.filter(column => column.isPrimaryKey);
-        if (primaryKey.length === 1 && primaryKey[0].name === columnName) return true;
-        return table.columns.some(column => column.name === columnName && column.isUnique) ||
-            (table.indexes || []).some(index =>
-                index.isUnique && index.columns.length === 1 && index.columns[0] === columnName);
-    }
+    const isKey = (table, columnName) =>
+        Schema.uniqueKeys(table).some(key => key.length === 1 && key[0] === columnName);
 
-    // A copy of the column with another column's type and size
+    // Whether a column's reference is possible. With a constraint name it can be one part of a
+    // longer key, because the columns that share the name are linked together.
+    const canLinkTo = (table, { column, name }) => isKey(table, column) ||
+        (Boolean(name) && Schema.uniqueKeys(table).some(key => key.includes(column)));
+
+    // A copy of the column with another column's type and size. Settings that the new type can't
+    // have are dropped.
     function withTypeOf(column, other) {
         const result = { ...column, type: other.type };
         SIZE_SETTINGS.forEach(setting => {
             delete result[setting];
             if (other[setting] !== undefined) result[setting] = other[setting];
         });
+        if (!Schema.canAutoIncrement(result)) delete result.isAutoIncrement;
+        if (result.default !== undefined && Schema.defaultSql(result, 'postgres').error) delete result.default;
         return result;
     }
 
@@ -63,8 +61,11 @@
             const after = newColumns[index];
             const links = linksTo(tables, tableId, before.name);
             // Unique indexes still use the old name while a column is being renamed
-            const keyAfter = isKey(newTable, after.name) || isKey(newTable, before.name);
-            if (isKey(table, before.name) && !keyAfter) noLongerKeys.push(...links);
+            noLongerKeys.push(...links.filter(({ column }) => {
+                const reference = { name: column.references.name, column: before.name };
+                return canLinkTo(table, reference) && !canLinkTo(newTable, reference) &&
+                    !canLinkTo(newTable, { ...reference, column: after.name });
+            }));
 
             if (sameType(before, after)) return;
             // Follow the chain, because a linked column can itself be linked to
@@ -97,5 +98,5 @@
         }
     }
 
-    return { sameType, isKey, withTypeOf, linksTo, brokenLinks, listNames, copyName };
+    return { sameType, isKey, canLinkTo, withTypeOf, linksTo, brokenLinks, listNames, copyName };
 });
