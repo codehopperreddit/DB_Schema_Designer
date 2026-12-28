@@ -258,10 +258,148 @@ test('names and file contents are shown as text, not run as HTML', async () => {
 });
 
 test('editing a column keeps an imported type that is not in the list', async () => {
-    await importJson({ tables: { a: { name: 'users', columns: [{ name: 'id', type: 'uuid' }] } } });
+    await importJson({ tables: { a: { name: 'users', columns: [{ name: 'id', type: 'inet' }] } } });
     await page.click('#table_1 .column-item');
     await page.fill('#column-name', 'user_id');
     await page.click('#column-modal-save');
     await page.reload();
-    assert.match(await exportAs('sql'), /"user_id" uuid/);
+    assert.match(await exportAs('sql'), /"user_id" inet/);
+});
+
+async function openColumn(tableId, index) {
+    await page.locator(`#${tableId} .column-item`).nth(index).dispatchEvent('click');
+}
+
+const exportedTables = async () => JSON.parse(await exportAs('json')).tables;
+
+test('column settings are kept and exported', async () => {
+    await addTable('products');
+    await addColumn('table_1', 'id', { primaryKey: true });
+    await openColumn('table_1', 0);
+    await page.check('#column-auto-increment');
+    assert.equal(await page.isVisible('#column-default'), false);
+    await page.click('#column-modal-save');
+
+    await addColumn('table_1', 'price', { type: 'decimal' });
+    await openColumn('table_1', 1);
+    await page.fill('#column-precision', '12');
+    await page.fill('#column-scale', '3');
+    await page.fill('#column-default', 'free');
+    await page.check('#column-unique');
+    await page.fill('#column-comment', 'Before tax');
+    await page.click('#column-modal-save');
+    assert.match(await page.textContent('#column-default-error'), /default value must be a number/);
+    // The hint is still read out along with the error
+    assert.equal(await page.getAttribute('#column-default', 'aria-describedby'), 'column-default-hint column-default-error');
+    await page.fill('#column-default', '0');
+    await page.click('#column-modal-save');
+
+    await page.reload();
+    await openColumn('table_1', 1);
+    assert.equal(await page.inputValue('#column-scale'), '3');
+    assert.equal(await page.inputValue('#column-default'), '0');
+    assert.equal(await page.isChecked('#column-unique'), true);
+    await page.click('#column-modal-cancel');
+
+    const sql = await exportAs('sqlMysql');
+    assert.match(sql, /`id` int AUTO_INCREMENT,/);
+    assert.match(sql, /`price` decimal\(12,3\) DEFAULT 0 UNIQUE COMMENT 'Before tax'/);
+
+    // A new column starts empty again
+    await page.locator('#table_1 .add-column-btn').dispatchEvent('click');
+    assert.equal(await page.isChecked('#column-unique'), false);
+    assert.equal(await page.inputValue('#column-default'), '');
+});
+
+test('columns with the same constraint name become one foreign key with the same rules', async () => {
+    await addTable('items');
+    await addColumn('table_1', 'a', { primaryKey: true });
+    await addColumn('table_1', 'b', { primaryKey: true });
+    await addTable('notes');
+    for (const name of ['a', 'b']) {
+        await addColumn('table_2', name, { references: ['table_1', name] });
+        await openColumn('table_2', name === 'a' ? 0 : 1);
+        await page.fill('#references-name', 'fk_item');
+        await page.selectOption('#references-on-delete', name === 'a' ? 'SET NULL' : 'CASCADE');
+        await page.click('#column-modal-save');
+    }
+    assert.match(await exportAs('sql'),
+        /CONSTRAINT "fk_item" FOREIGN KEY \("a", "b"\) REFERENCES "items" \("a", "b"\) ON DELETE CASCADE;/);
+    assert.equal((await exportedTables()).table_2.columns[0].references.onDelete, 'CASCADE');
+});
+
+test('indexes can be added to a table and follow its columns', async () => {
+    await addTable('users');
+    for (const name of ['first', 'last', 'city']) await addColumn('table_1', name);
+
+    const openTable = () => page.locator('#table_1 .edit-table-btn').dispatchEvent('click');
+    await openTable();
+    await page.click('#table-index-add');
+    await page.selectOption('[aria-label="Add a column to index 1"]', 'last');
+    await page.selectOption('[aria-label="Add a column to index 1"]', 'first');
+    await page.selectOption('[aria-label="Kind of index 1"]', 'unique');
+    // An index without columns is dropped
+    await page.click('#table-index-add');
+    await page.click('#table-modal-save');
+
+    await openColumn('table_1', 1);
+    await page.fill('#column-name', 'surname');
+    await page.click('#column-modal-save');
+    await page.reload();
+    assert.match(await exportAs('sql'), /CREATE UNIQUE INDEX "uq_users_surname_first" ON "users" \("surname", "first"\);/);
+
+    await openTable();
+    await page.click('[aria-label="Remove surname from index 1"]');
+    await page.click('#table-modal-cancel');
+    assert.deepEqual((await exportedTables()).table_1.indexes[0].columns, ['surname', 'first']);
+
+    await openTable();
+    await page.click('[aria-label="Remove index 1"]');
+    await page.click('#table-modal-save');
+    assert.equal((await exportedTables()).table_1.indexes, undefined);
+});
+
+test('two tables can\'t have the same name', async () => {
+    await addTable('users');
+    await addTable('Users');
+    assert.match(await page.textContent('#table-name-error'), /already a table named "Users"/);
+    await page.click('#table-modal-cancel');
+
+    // Saving a table under its own name is fine
+    await page.locator('#table_1 .edit-table-btn').dispatchEvent('click');
+    await page.click('#table-modal-save');
+    assert.deepEqual(dialogs, []);
+});
+
+test('the export dialog lists problems and remembers its options', async () => {
+    await page.click('#export-btn');
+    assert.match(await page.textContent('#export-status'), /no tables/);
+    await page.click('#export-modal-close-btn');
+
+    await addTable('<b>notes</b>');
+    await addColumn('table_1', 'body', { type: 'text', primaryKey: true });
+    await page.click('#export-btn');
+    await page.selectOption('#export-format', 'sql');
+    await page.check('#export-plain-names');
+    await page.selectOption('#export-existing', 'drop');
+    assert.equal(await page.textContent('#export-problems'), '');
+    assert.match(await page.inputValue('#export-output'), /BEGIN;\n\nDROP TABLE IF EXISTS "<b>notes<\/b>" CASCADE;[^]*body text,[^]*COMMIT;/);
+    assert.equal(await page.textContent('#export-highlight'), await page.inputValue('#export-output'));
+    // The colored words must line up with the text box in front of them
+    const font = selector => page.locator(selector).first().evaluate(el => {
+        const { fontFamily, fontSize } = getComputedStyle(el);
+        return `${fontSize} ${fontFamily}`;
+    });
+    assert.equal(await font('#export-highlight span'), await font('#export-output'));
+
+    await page.selectOption('#export-format', 'sqlMysql');
+    assert.match(await page.textContent('#export-problems'), /1 problem to fix for MySQL<b>notes<\/b>\.body: /);
+    assert.equal(await page.isVisible('#export-transaction'), false);
+
+    await page.reload();
+    await page.click('#export-btn');
+    assert.equal(await page.inputValue('#export-format'), 'sqlMysql');
+    assert.equal(await page.isChecked('#export-plain-names'), true);
+    // Deleting tables has to be chosen every time
+    assert.equal(await page.inputValue('#export-existing'), 'error');
 });

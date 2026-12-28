@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeSchema, toSql } = require('../js/schema.js');
+const { displayType, normalizeSchema, toSql } = require('../js/schema.js');
 const sampleSchema = require('./sample-schema.js');
 
 const table = (name, columns) => ({ name, columns });
@@ -92,4 +92,50 @@ test('an exported schema imports unchanged', () => {
     const again = normalizeSchema(JSON.parse(JSON.stringify({ tables, relationships })));
     assert.deepEqual(again.tables, tables);
     assert.deepEqual(again.relationships, relationships);
+});
+
+test('other spellings of a type become the designer\'s own', () => {
+    const { tables } = normalizeSchema({
+        tables: {
+            a: table('a', [
+                { name: 'a', type: 'INTEGER' }, { name: 'b', type: 'int(11) unsigned' }, { name: 'c', type: 'bigserial' },
+                { name: 'd', type: 'character varying(50)' }, { name: 'e', type: 'numeric(12, 4)' }, { name: 'f', type: 'numeric(8)' },
+                { name: 'g', type: 'tinyint(1)' }, { name: 'h', type: 'timestamp(6) with time zone' }, { name: 'i', type: 'varchar(60000)' },
+                { name: 'j', type: 'constructor' }
+            ])
+        }
+    });
+    assert.deepEqual(tables.table_1.columns.map(displayType), [
+        'int', 'int unsigned', 'bigint', 'varchar(50)', 'decimal(12,4)', 'decimal(8,0)',
+        'boolean', 'timestamptz(6)', 'text', 'constructor'
+    ]);
+    assert.equal(tables.table_1.columns[2].isAutoIncrement, true);
+    assert.match(toSql({ tables }, 'postgres'), /"b" bigint,/);
+});
+
+test('import leaves out settings that don\'t fit and says so', () => {
+    const { tables, warnings } = normalizeSchema({
+        tables: {
+            a: {
+                name: 'a',
+                columns: [{ name: 'id', type: 'text', isAutoIncrement: true, default: { sql: '1' }, comment: ' ' }],
+                indexes: [{ columns: ['gone'] }, null, { columns: ['id'], isUnique: 1 }]
+            }
+        }
+    });
+    assert.deepEqual(Object.keys(tables.table_1.columns[0]),
+        ['name', 'type', 'isPrimaryKey', 'isNotNull', 'isForeignKey', 'references']);
+    assert.deepEqual(tables.table_1.indexes, [{ name: '', columns: ['id'], isUnique: true }]);
+    assert.match(warnings.join(), /isAutoIncrement, default.*index/);
+});
+
+test('names are only quoted when needed if asked', () => {
+    const sql = toSql(sampleSchema(), 'mysql', { plainNames: true });
+    assert.match(sql, /CREATE TABLE users \(\n {2}id int,\n {2}`first name`/);
+    assert.match(sql, /CREATE TABLE `order`/);
+});
+
+test('extra SQL goes between the tables and the foreign keys', () => {
+    const sql = toSql(sampleSchema(), 'postgres', { beforeForeignKeys: 'INSERT INTO "users" VALUES (1);' });
+    assert.match(sql, /CREATE TABLE "all_types"[^]*INSERT INTO[^]*ALTER TABLE/);
 });

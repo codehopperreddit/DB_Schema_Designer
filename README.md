@@ -7,7 +7,8 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 # Features
 
 - Create and manage tables: Add, edit, and delete database tables
-- Define columns: Specify column names, data types, and constraints (primary key, foreign key, not null)
+- Define columns: Specify column names, data types, and constraints (primary key, foreign key, unique, not null), plus auto-increment, default values and comments
+- Add indexes: Index one or more columns from the table's edit dialog
 - Create relationships: Establish foreign key relationships between tables with visual connections
 - Drag and position: Arrange your schema visually by dragging tables
 - Color coding: Assign different colors to tables for better organization
@@ -15,7 +16,8 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Projects: Keep several named schemas and switch between them
 - Backups: Older versions are kept while you edit and before an import or clear, and can be restored
 - Share links: Send a schema as a link. It is packed into the link itself, so nothing is uploaded
-- Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL or MySQL
+- Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL, MySQL or SQLite
+- Schema check: The export dialog lists what the chosen database would reject
 - Zoom controls: Adjust the canvas view for better visibility
 - Dark mode: Follows your system, or switch it at the top right
 - Small screens: The sidebar and toolbar fold away on phones
@@ -99,6 +101,8 @@ This is the format that "Export" writes and "Import schema" reads:
 }
 ```
 
+A column can also have `isUnique`, `isAutoIncrement`, `default`, `comment`, `length` (varchar and char), and `precision` and `scale` (decimal). `references` can also have `onDelete` and `onUpdate` (`CASCADE`, `SET NULL` or `RESTRICT`) and a constraint `name`. Columns that share a constraint name form one foreign key. A table can have `indexes`, such as `[{ "columns": ["last", "first"], "isUnique": true }]`.
+
 Only `tables`, each table's `name`, and each column's `name` and `type` are required. Exported files also list the foreign keys under `relationships`, which is optional when importing.
 
 # Development
@@ -107,6 +111,8 @@ The app is a static site: open `index.html` or serve the folder. There is no bui
 
 - `index.html`: the page, its styles and its dialogs
 - `js/schema.js`: checking schema files and generating SQL, with no page access
+- `js/schema-check.js`: finding what a database would reject
+- `js/column-settings.js` and `js/export.js`: the SQL settings in the dialogs, and the export dialog
 - `js/app.js`: the canvas, dialogs and file import
 - `js/project*.js`: projects, autosave, backups and share links
 - `vendor/`: PapaParse (MIT) for CSV and SheetJS (Apache-2.0) for Excel
@@ -124,4 +130,4 @@ npm test
 
 To use another browser, install it with `npx playwright install firefox` and run `BROWSER=firefox npm test`. `webkit`, the engine behind Safari, works the same way.
 
-To also run the exported SQL on real databases, set `POSTGRES_URL` and `MYSQL_URL` to empty test databases.
+The tests also run the exported SQL on SQLite, which comes with Node. To include the other databases, set `POSTGRES_URL` and `MYSQL_URL` to empty test databases.
