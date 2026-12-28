@@ -1,4 +1,6 @@
 document.addEventListener('DOMContentLoaded', function() {
+            const DEFAULT_COLOR = '#3498db';
+
             // Main application state
             const app = {
                 tables: {},
@@ -27,6 +29,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const canvas = document.getElementById('canvas');
             const canvasContainer = document.getElementById('canvas-container');
             const tableList = document.getElementById('table-list');
+            const tableSearch = document.getElementById('table-search');
             const newTableBtn = document.getElementById('new-table-btn');
             const importFileBtn = document.getElementById('import-file-btn');
             const exportBtn = document.getElementById('export-btn');
@@ -43,7 +46,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const tableModalCancel = document.getElementById('table-modal-cancel');
             const tableModalClose = document.getElementById('table-modal-close');
             const tableNameInput = document.getElementById('table-name');
-            const colorOptions = document.querySelectorAll('.color-option');
+            const colorOptions = document.querySelectorAll('#table-modal .color-option');
 
             const columnModal = document.getElementById('column-modal');
             const columnModalTitle = document.getElementById('column-modal-title');
@@ -60,6 +63,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const foreignKeyOptions = document.getElementById('foreign-key-options');
             const referencesTable = document.getElementById('references-table');
             const referencesColumn = document.getElementById('references-column');
+            const foreignKeyHint = document.getElementById('foreign-key-hint');
 
             // Import File Modal
             const importFileModal = document.getElementById('import-file-modal');
@@ -98,15 +102,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 })[char]);
             }
 
-            const isDialogOpen = () => [...document.querySelectorAll('.modal-backdrop')]
-                .some(modal => modal.style.display !== 'none');
-
             // Keeps the schema in this browser. See projects.js.
             const projects = Projects.create({
                 getSchema: () => ({ tables: app.tables, relationships: app.relationships }),
                 parseImport: ProjectFile.parse,
                 loadSchema,
-                isBusy: () => app.isDragging || isDialogOpen()
+                isBusy: () => app.isDragging || UI.isDialogOpen()
             });
 
             // Call after every change so a refresh doesn't lose it
@@ -124,7 +125,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // Create a new table
-            function createTable(name, x, y, color = '#3498db', columns = []) {
+            function createTable(name, x, y, color = DEFAULT_COLOR, columns = []) {
                 const id = generateTableId();
                 
                 app.tables[id] = {
@@ -314,39 +315,44 @@ document.addEventListener('DOMContentLoaded', function() {
                     tableEl = document.createElement('div');
                     tableEl.id = tableId;
                     tableEl.className = 'table-card';
+                    // Reachable with Tab, then moved with the arrow keys
+                    tableEl.tabIndex = 0;
+                    tableEl.setAttribute('role', 'group');
+                    tableEl.addEventListener('focus', () => selectTable(tableId));
                     canvas.appendChild(tableEl);
                     
                     // Make the table draggable
                     tableEl.addEventListener('mousedown', handleTableDragStart);
                 }
                 
+                tableEl.setAttribute('aria-label', `Table ${table.name}`);
                 tableEl.style.left = `${table.x}px`;
                 tableEl.style.top = `${table.y}px`;
                 
                 // Generate HTML content
                 tableEl.innerHTML = `
-                    <div class="table-card-header" style="background-color: ${table.color};">
+                    <div class="table-card-header" style="background-color: ${table.color}; color: ${UI.textColorOn(table.color)};">
                         <span>${escapeHtml(table.name)}</span>
                         <div class="table-list-item-actions">
-                            <button class="edit-table-btn" data-id="${tableId}" title="Edit table">✏️</button>
-                            <button class="delete-table-btn" data-id="${tableId}" title="Delete table">🗑️</button>
+                            <button class="edit-table-btn" data-id="${tableId}" title="Edit table" aria-label="Edit table ${escapeHtml(table.name)}">${UI.icon('edit')}</button>
+                            <button class="delete-table-btn" data-id="${tableId}" title="Delete table" aria-label="Delete table ${escapeHtml(table.name)}">${UI.icon('delete')}</button>
                         </div>
                     </div>
                     <div class="table-card-body">
                         <ul class="column-list">
                             ${table.columns.map((column, index) => `
                                 <li class="column-item" data-table-id="${tableId}" data-column-index="${index}">
-                                    <span class="column-name">${escapeHtml(column.name)}</span>
+                                    <button type="button" class="column-name" aria-label="Edit column ${escapeHtml(column.name)}">${escapeHtml(column.name)}</button>
                                     <span class="column-type">${escapeHtml(Schema.displayType(column))}</span>
-                                    ${column.isPrimaryKey ? '<span class="column-icon primary-key" title="Primary Key">🔑</span>' : ''}
-                                    ${column.isForeignKey ? '<span class="column-icon foreign-key" title="Foreign Key">🔗</span>' : ''}
-                                    ${column.isNotNull ? '<span class="column-icon not-null" title="Not Null">*</span>' : ''}
+                                    ${column.isPrimaryKey ? '<span class="column-icon primary-key">' + UI.icon('key', 'Primary key') + '</span>' : ''}
+                                    ${column.isForeignKey ? '<span class="column-icon foreign-key">' + UI.icon('link', 'Foreign key') + '</span>' : ''}
+                                    ${column.isNotNull ? '<span class="column-icon not-null">' + UI.icon('required', 'Required') + '</span>' : ''}
                                 </li>
                             `).join('')}
                         </ul>
                     </div>
                     <div class="table-card-footer">
-                        <button class="btn btn-success add-column-btn" data-id="${tableId}">Add Column</button>
+                        <button class="btn btn-success add-column-btn" data-id="${tableId}">Add column</button>
                     </div>
                 `;
                 
@@ -383,9 +389,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Render table list in sidebar
             function renderTableList() {
-                tableList.innerHTML = '';
+                // Redrawing removes the focused button, so find it again afterwards
+                const focused = tableList.contains(document.activeElement) ? document.activeElement : null;
+                const tables = Object.values(app.tables);
+                const search = tableSearch.value.trim().toLowerCase();
+                const matches = tables.filter(table =>
+                    [table, ...table.columns].some(item => item.name.toLowerCase().includes(search)));
                 
-                Object.values(app.tables).forEach(table => {
+                tableList.innerHTML = '';
+                document.getElementById('welcome').hidden = tables.length > 0;
+                document.getElementById('legend').hidden = tables.length === 0;
+                tableSearch.hidden = tables.length === 0;
+                document.getElementById('table-count').textContent = tables.length || '';
+                document.getElementById('table-list-message').textContent =
+                    tables.length === 0 ? 'No tables yet.' : matches.length === 0 ? 'Nothing matches your search.' : '';
+                
+                matches.forEach(table => {
                     const li = document.createElement('li');
                     li.className = 'table-list-item';
                     if (app.selectedTable === table.id) {
@@ -393,10 +412,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                     
                     li.innerHTML = `
-                        <span>${escapeHtml(table.name)}</span>
+                        <span class="table-dot" style="background-color: ${table.color};"></span>
+                        <button type="button" class="table-list-name" data-id="${table.id}" title="${escapeHtml(table.name)}">${escapeHtml(table.name)}</button>
                         <div class="table-list-item-actions">
-                            <button class="edit-table-btn" data-id="${table.id}" title="Edit table">✏️</button>
-                            <button class="delete-table-btn" data-id="${table.id}" title="Delete table">🗑️</button>
+                            <button class="edit-table-btn" data-id="${table.id}" title="Edit table" aria-label="Edit table ${escapeHtml(table.name)}">${UI.icon('edit')}</button>
+                            <button class="delete-table-btn" data-id="${table.id}" title="Delete table" aria-label="Delete table ${escapeHtml(table.name)}">${UI.icon('delete')}</button>
                         </div>
                     `;
                     
@@ -421,6 +441,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     
                     tableList.appendChild(li);
                 });
+                
+                if (focused) {
+                    tableList.querySelector(`.${focused.classList[0]}[data-id="${focused.dataset.id}"]`)?.focus();
+                }
             }
 
             // Render a relationship line
@@ -586,23 +610,50 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
 
+            // Move the selected table with the arrow keys
+            function handleMoveKeys(event) {
+                const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+                const direction = directions[event.key];
+                const tableEl = document.getElementById(app.selectedTable);
+                const onTable = event.target === document.body || event.target === tableEl;
+                if (!direction || !tableEl || !onTable || UI.isDialogOpen()) return;
+                
+                event.preventDefault();
+                const step = event.shiftKey ? 100 : 20;
+                const table = app.tables[app.selectedTable];
+                table.x = Math.max(0, table.x + direction[0] * step);
+                table.y = Math.max(0, table.y + direction[1] * step);
+                tableEl.style.left = `${table.x}px`;
+                tableEl.style.top = `${table.y}px`;
+                tableEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                
+                app.relationships.forEach(rel => {
+                    if (rel.sourceTable === table.id || rel.targetTable === table.id) {
+                        renderRelationship(rel.id);
+                    }
+                });
+                saveToBrowser();
+            }
+
+            // The color buttons in one dialog. No button is chosen for a color that isn't offered.
+            function setChosenColor(options, color) {
+                options.forEach(option => { option.checked = option.value === color; });
+            }
+
+            function getChosenColor(options, fallback) {
+                return [...options].find(option => option.checked)?.value || fallback;
+            }
+
             // Open modal to create a new table
             function openCreateTableModal() {
                 app.editingTable = null;
-                tableModalTitle.textContent = 'Create New Table';
-                tableModalSave.textContent = 'Create Table';
+                tableModalTitle.textContent = 'Create a table';
+                tableModalSave.textContent = 'Create table';
                 tableNameInput.value = '';
                 
-                // Select first color
-                colorOptions.forEach(option => {
-                    if (option.classList.contains('color-1')) {
-                        option.classList.add('selected');
-                    } else {
-                        option.classList.remove('selected');
-                    }
-                });
+                setChosenColor(colorOptions, DEFAULT_COLOR);
                 
-                tableModal.style.display = 'flex';
+                UI.openDialog(tableModal);
                 tableNameInput.focus();
             }
 
@@ -611,21 +662,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 const table = app.tables[tableId];
                 app.editingTable = tableId;
                 
-                tableModalTitle.textContent = 'Edit Table';
-                tableModalSave.textContent = 'Update Table';
+                tableModalTitle.textContent = 'Edit table';
+                tableModalSave.textContent = 'Save changes';
                 tableNameInput.value = table.name;
                 
-                // Select correct color
-                colorOptions.forEach(option => {
-                    const color = option.getAttribute('data-color');
-                    if (color === table.color) {
-                        option.classList.add('selected');
-                    } else {
-                        option.classList.remove('selected');
-                    }
-                });
+                setChosenColor(colorOptions, table.color);
                 
-                tableModal.style.display = 'flex';
+                UI.openDialog(tableModal);
                 tableNameInput.focus();
             }
 
@@ -639,8 +682,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 app.editingTable = tableId;
                 app.editingColumn = null;
                 
-                columnModalTitle.textContent = 'Add New Column';
-                columnModalSave.textContent = 'Add Column';
+                columnModalTitle.textContent = 'Add a column';
+                columnModalSave.textContent = 'Add column';
                 columnNameInput.value = '';
                 columnTypeSelect.value = 'int';
                 columnLength.value = Schema.DEFAULT_VARCHAR_LENGTH;
@@ -664,7 +707,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Handle references table change
                 updateReferencesColumnDropdown();
                 
-                columnModal.style.display = 'flex';
+                UI.openDialog(columnModal);
                 columnNameInput.focus();
             }
 
@@ -676,8 +719,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 app.editingTable = tableId;
                 app.editingColumn = columnIndex;
                 
-                columnModalTitle.textContent = 'Edit Column';
-                columnModalSave.textContent = 'Update Column';
+                columnModalTitle.textContent = 'Edit column';
+                columnModalSave.textContent = 'Save changes';
                 columnNameInput.value = column.name;
                 // Imported schemas can use types that aren't in the list
                 if (![...columnTypeSelect.options].some(option => option.value === column.type)) {
@@ -720,7 +763,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     referencesColumn.value = column.references.column;
                 }
                 
-                columnModal.style.display = 'flex';
+                UI.openDialog(columnModal);
                 columnNameInput.focus();
             }
 
@@ -739,6 +782,15 @@ document.addEventListener('DOMContentLoaded', function() {
                         });
                     }
                 }
+                
+                // Say why there is nothing to choose
+                if (!referencesTable.value) {
+                    foreignKeyHint.textContent = 'There is no table to link to yet. Add one first.';
+                } else if (!referencesColumn.value) {
+                    foreignKeyHint.textContent = 'That table has no columns yet. Add one to it first.';
+                } else {
+                    foreignKeyHint.textContent = '';
+                }
             }
 
             // Save a table
@@ -746,17 +798,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 const name = tableNameInput.value.trim();
                 
                 if (!name) {
-                    alert('Please enter a table name.');
+                    UI.fieldError(tableNameInput, 'Enter a table name.');
                     return;
                 }
                 
-                // Get selected color
-                let selectedColor = '#3498db';
-                colorOptions.forEach(option => {
-                    if (option.classList.contains('selected')) {
-                        selectedColor = option.getAttribute('data-color');
-                    }
-                });
+                const currentColor = app.editingTable ? app.tables[app.editingTable].color : DEFAULT_COLOR;
+                const selectedColor = getChosenColor(colorOptions, currentColor);
                 
                 if (app.editingTable) {
                     // Update existing table
@@ -770,7 +817,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     createTable(name, 50, 50, selectedColor);
                 }
                 
-                tableModal.style.display = 'none';
+                UI.closeDialog(tableModal);
             }
 
             // Save a column
@@ -782,20 +829,20 @@ document.addEventListener('DOMContentLoaded', function() {
                 const isForeignKey = columnForeignKey.checked;
                 
                 if (!name) {
-                    alert('Please enter a column name.');
+                    UI.fieldError(columnNameInput, 'Enter a column name.');
                     return;
                 }
                 
                 const siblings = app.tables[app.editingTable].columns;
                 const ignoreIndex = app.editingColumn === null ? -1 : app.editingColumn;
                 if (Schema.hasColumn(siblings, name, ignoreIndex)) {
-                    alert(`This table already has a column named "${name}".`);
+                    UI.fieldError(columnNameInput, `This table already has a column named "${name}".`);
                     return;
                 }
                 
                 const length = Number(columnLength.value);
                 if (type === 'varchar' && !Schema.isValidLength(length)) {
-                    alert(`Please enter a length from 1 to ${Schema.MAX_VARCHAR_LENGTH}.`);
+                    UI.fieldError(columnLength, `Enter a length from 1 to ${Schema.MAX_VARCHAR_LENGTH}.`);
                     return;
                 }
                 
@@ -803,7 +850,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 if (isForeignKey) {
                     if (!referencesTable.value || !referencesColumn.value) {
-                        alert('Please select a reference table and column.');
+                        UI.fieldError(referencesTable.value ? referencesColumn : referencesTable, 'Choose the table and column this links to.');
                         return;
                     }
                     
@@ -834,7 +881,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     addColumn(app.editingTable, column);
                 }
                 
-                columnModal.style.display = 'none';
+                UI.closeDialog(columnModal);
             }
 
             // Open import file modal
@@ -859,16 +906,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnSettings.innerHTML = '';
                 importFileModalCreate.disabled = true;
                 
-                // Select first color
-                importFileColorOptions.forEach(option => {
-                    if (option.classList.contains('color-1')) {
-                        option.classList.add('selected');
-                    } else {
-                        option.classList.remove('selected');
-                    }
-                });
+                setChosenColor(importFileColorOptions, DEFAULT_COLOR);
                 
-                importFileModal.style.display = 'flex';
+                UI.openDialog(importFileModal);
             }
 
             // Handle file selection
@@ -990,7 +1030,7 @@ document.addEventListener('DOMContentLoaded', function() {
             // Handle parse error
             function handleParseError(error) {
                 console.error('Error parsing file:', error);
-                alert(`Error parsing file: ${error.message}`);
+                UI.fieldError(importFileInput, `This file could not be read: ${error.message}`);
                 importProgress.style.display = 'none';
             }
 
@@ -1135,10 +1175,10 @@ document.addEventListener('DOMContentLoaded', function() {
                             <label for="include-column-${index}">Include</label>
                         </div>
                         <div class="column-name-input">
-                            <input type="text" id="column-name-${index}" value="${escapeHtml(column.name)}" placeholder="Column name">
+                            <input type="text" id="column-name-${index}" value="${escapeHtml(column.name)}" placeholder="Column name" aria-label="Column name">
                         </div>
                         <div class="column-type-select">
-                            <select id="column-type-${index}">
+                            <select id="column-type-${index}" aria-label="Data type of ${escapeHtml(column.name)}">
                                 <option value="int" ${column.type === 'int' ? 'selected' : ''}>int</option>
                                 <option value="varchar" ${column.type === 'varchar' ? 'selected' : ''}>varchar</option>
                                 <option value="text" ${column.type === 'text' ? 'selected' : ''}>text</option>
@@ -1155,11 +1195,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         <div class="column-options">
                             <div class="form-check">
                                 <input type="checkbox" id="primary-key-${index}" ${column.isPrimaryKey ? 'checked' : ''}>
-                                <label for="primary-key-${index}">PK</label>
+                                <label for="primary-key-${index}">Primary key</label>
                             </div>
                             <div class="form-check">
                                 <input type="checkbox" id="not-null-${index}" ${column.isNotNull ? 'checked' : ''}>
-                                <label for="not-null-${index}">Not Null</label>
+                                <label for="not-null-${index}">Required</label>
                             </div>
                         </div>
                     `;
@@ -1200,22 +1240,23 @@ document.addEventListener('DOMContentLoaded', function() {
                 const tableName = tableNameFromFile.value.trim();
                 
                 if (!tableName) {
-                    alert('Please enter a table name.');
+                    UI.fieldError(tableNameFromFile, 'Enter a table name.');
                     return;
                 }
                 
                 // Check the column names before creating anything
                 const columns = [];
-                for (const column of app.fileImport.columnSettings) {
+                for (const [index, column] of app.fileImport.columnSettings.entries()) {
                     if (!column.include) continue;
                     
                     const name = column.name.trim();
+                    const nameInput = document.getElementById(`column-name-${index}`);
                     if (!name) {
-                        alert('Please enter a name for every included column.');
+                        UI.fieldError(nameInput, 'Enter a name, or untick Include.');
                         return;
                     }
                     if (Schema.hasColumn(columns, name)) {
-                        alert(`Two columns are named "${name}". Please rename one of them.`);
+                        UI.fieldError(nameInput, `Two columns are named "${name}". Rename one of them.`);
                         return;
                     }
                     
@@ -1233,19 +1274,13 @@ document.addEventListener('DOMContentLoaded', function() {
                     columns.push(newColumn);
                 }
                 
-                // Get selected color
-                let selectedColor = '#3498db';
-                importFileColorOptions.forEach(option => {
-                    if (option.classList.contains('selected')) {
-                        selectedColor = option.getAttribute('data-color');
-                    }
-                });
+                const selectedColor = getChosenColor(importFileColorOptions, DEFAULT_COLOR);
                 
                 // Create the table with its columns in one step, so it is drawn and saved once
                 const tableId = createTable(tableName, 50, 50, selectedColor, columns);
                 
                 // Close modal
-                importFileModal.style.display = 'none';
+                UI.closeDialog(importFileModal);
                 
                 // Select the new table
                 selectTable(tableId);
@@ -1263,12 +1298,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 
                 exportOutput.value = output;
-                exportModal.style.display = 'flex';
+                UI.openDialog(exportModal);
             }
 
             // Import schema
             function importSchema() {
-                projects.importText(importData.value, () => { importModal.style.display = 'none'; });
+                projects.importText(importData.value, {
+                    onDone: () => UI.closeDialog(importModal),
+                    onError: message => UI.fieldError(importData, message)
+                });
             }
 
             // Put a chosen or dropped file in the import box
@@ -1331,12 +1369,16 @@ document.addEventListener('DOMContentLoaded', function() {
             function init() {
                 // Set up event listeners
                 newTableBtn.addEventListener('click', openCreateTableModal);
+                document.getElementById('welcome-new-table').addEventListener('click', openCreateTableModal);
+                document.getElementById('welcome-import-file').addEventListener('click', openImportFileModal);
+                document.getElementById('welcome-import-schema').addEventListener('click', () => importBtn.click());
+                tableSearch.addEventListener('input', renderTableList);
                 importFileBtn.addEventListener('click', openImportFileModal);
                 exportBtn.addEventListener('click', exportSchema);
                 importBtn.addEventListener('click', () => {
                     importData.value = '';
                     importSchemaFile.value = '';
-                    importModal.style.display = 'flex';
+                    UI.openDialog(importModal);
                 });
                 clearBtn.addEventListener('click', () => {
                     if (confirm('Are you sure you want to clear the canvas? This will delete all tables and relationships.')) {
@@ -1348,20 +1390,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Table modal
                 tableModalSave.addEventListener('click', saveTable);
-                tableModalCancel.addEventListener('click', () => { tableModal.style.display = 'none'; });
-                tableModalClose.addEventListener('click', () => { tableModal.style.display = 'none'; });
-                
-                colorOptions.forEach(option => {
-                    option.addEventListener('click', () => {
-                        colorOptions.forEach(opt => opt.classList.remove('selected'));
-                        option.classList.add('selected');
-                    });
-                });
+                tableModalCancel.addEventListener('click', () => { UI.closeDialog(tableModal); });
+                tableModalClose.addEventListener('click', () => { UI.closeDialog(tableModal); });
                 
                 // Column modal
                 columnModalSave.addEventListener('click', saveColumn);
-                columnModalCancel.addEventListener('click', () => { columnModal.style.display = 'none'; });
-                columnModalClose.addEventListener('click', () => { columnModal.style.display = 'none'; });
+                columnModalCancel.addEventListener('click', () => { UI.closeDialog(columnModal); });
+                columnModalClose.addEventListener('click', () => { UI.closeDialog(columnModal); });
                 
                 columnTypeSelect.addEventListener('change', updateLengthVisibility);
                 
@@ -1373,25 +1408,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Import File modal
                 importFileInput.addEventListener('change', handleFileSelect);
-                importFileModalClose.addEventListener('click', () => { importFileModal.style.display = 'none'; });
-                importFileModalCancel.addEventListener('click', () => { importFileModal.style.display = 'none'; });
+                importFileModalClose.addEventListener('click', () => { UI.closeDialog(importFileModal); });
+                importFileModalCancel.addEventListener('click', () => { UI.closeDialog(importFileModal); });
                 importFileModalCreate.addEventListener('click', createTableFromFile);
-                
-                importFileColorOptions.forEach(option => {
-                    option.addEventListener('click', () => {
-                        importFileColorOptions.forEach(opt => opt.classList.remove('selected'));
-                        option.classList.add('selected');
-                    });
-                });
                 
                 // Export modal
                 exportFormat.addEventListener('change', exportSchema);
-                exportModalClose.addEventListener('click', () => { exportModal.style.display = 'none'; });
-                exportModalCloseBtn.addEventListener('click', () => { exportModal.style.display = 'none'; });
+                exportModalClose.addEventListener('click', () => { UI.closeDialog(exportModal); });
+                exportModalCloseBtn.addEventListener('click', () => { UI.closeDialog(exportModal); });
                 
                 exportCopy.addEventListener('click', async () => {
-                    alert(await Projects.copyFrom(exportOutput)
-                        ? 'Copied to clipboard!'
+                    UI.toast(await Projects.copyFrom(exportOutput)
+                        ? 'Copied'
                         : 'Copying was blocked. The text is selected, so press Ctrl+C or Cmd+C.');
                 });
                 
@@ -1400,8 +1428,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
                 
                 // Import modal
-                importModalClose.addEventListener('click', () => { importModal.style.display = 'none'; });
-                importModalCancel.addEventListener('click', () => { importModal.style.display = 'none'; });
+                importModalClose.addEventListener('click', () => { UI.closeDialog(importModal); });
+                importModalCancel.addEventListener('click', () => { UI.closeDialog(importModal); });
                 importModalImport.addEventListener('click', importSchema);
                 importSchemaFile.addEventListener('change', () => readSchemaFile(importSchemaFile.files[0]));
                 // Anywhere in the dialog, so a near miss doesn't open the file in the browser instead
@@ -1442,13 +1470,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 zoomOutBtn.addEventListener('click', () => setZoom(app.zoomLevel - 0.1));
                 
                 // Keyboard shortcuts
+                document.addEventListener('keydown', handleMoveKeys);
                 document.addEventListener('keydown', (event) => {
                     // Delete selected items
                     if (event.key === 'Delete') {
                         // Leave the key alone while a dialog is open or text is being edited
                         const isEditing = event.target.closest('input, textarea, select');
                         
-                        if (app.selectedTable && !isDialogOpen() && !isEditing) {
+                        if (app.selectedTable && !UI.isDialogOpen() && !isEditing) {
                             const tableId = app.selectedTable;
                             const table = app.tables[tableId];
                             if (confirm(`Are you sure you want to delete the table "${table.name}"?`)) {
@@ -1456,20 +1485,12 @@ document.addEventListener('DOMContentLoaded', function() {
                             }
                         }
                     }
-                    
-                    // Escape to close modals
-                    if (event.key === 'Escape') {
-                        tableModal.style.display = 'none';
-                        columnModal.style.display = 'none';
-                        importFileModal.style.display = 'none';
-                        exportModal.style.display = 'none';
-                        importModal.style.display = 'none';
-                    }
                 });
             }
 
             // Initialize the app
             init();
+            renderTableList();
             setZoom(ProjectStore.readZoom());
             projects.start();
         });

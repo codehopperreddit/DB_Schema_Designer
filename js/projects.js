@@ -41,36 +41,29 @@
 
     function openDialog(title, body, actions) {
         if (closeOpenDialog) closeOpenDialog();
-        const previousFocus = document.activeElement;
 
+        const dialog = element('dialog', { className: 'modal-backdrop project-dialog' });
         const close = () => {
-            window.removeEventListener('keydown', onKeydown, true);
-            backdrop.remove();
-            closeOpenDialog = null;
-            if (previousFocus) previousFocus.focus();
+            dialog.close();
+            dialog.remove();
+            if (closeOpenDialog === close) closeOpenDialog = null;
         };
-        const onKeydown = event => {
-            if (event.key !== 'Escape') return;
-            // Leave a dialog underneath open
-            event.stopPropagation();
-            close();
-        };
+        // The browser closes it by itself when Escape is pressed
+        dialog.addEventListener('close', close);
 
         const closeButton = button('×', close, 'modal-close');
         closeButton.setAttribute('aria-label', 'Close');
-        const dialog = element('div', { className: 'modal', tabIndex: -1 },
+        const box = element('div', { className: 'modal', tabIndex: -1 },
             element('div', { className: 'modal-header' }, element('h2', { textContent: title }), closeButton),
             element('div', { className: 'modal-body' }, ...body),
             element('div', { className: 'modal-footer' }, ...actions(close)));
-        dialog.setAttribute('role', 'dialog');
-        dialog.setAttribute('aria-modal', 'true');
         dialog.setAttribute('aria-label', title);
-        const backdrop = element('div', { className: 'modal-backdrop project-dialog' }, dialog);
+        dialog.append(box);
 
-        window.addEventListener('keydown', onKeydown, true);
-        document.body.append(backdrop);
+        document.body.append(dialog);
         closeOpenDialog = close;
-        dialog.focus();
+        dialog.showModal();
+        box.focus();
         return close;
     }
 
@@ -307,9 +300,9 @@
 
         // Importing
 
-        function importText(text, onDone) {
+        function importText(text, { onDone, onError }) {
             if (!text.trim()) {
-                alert('Please choose a file or paste a schema to import.');
+                onError('Choose a file or paste a schema first.');
                 return;
             }
 
@@ -318,12 +311,12 @@
                 // Check the whole file before replacing what's on the canvas
                 file = host.parseImport(text);
             } catch (err) {
-                alert('Error importing schema: ' + err.message);
+                onError('This schema could not be imported: ' + err.message);
                 return;
             }
             const added = Object.keys(file.schema.tables).length;
             if (added === 0) {
-                alert('Error importing schema: There are no tables in it.');
+                onError('This schema has no tables in it.');
                 return;
             }
 
@@ -369,7 +362,7 @@
                     finish(file.schema);
                 })
             ];
-            openDialog('Import Schema', [
+            openDialog('Import a schema', [
                 element('p', { textContent: `"${state.name}" has ${countTables(tableCount())}. The import has ${countTables(added)}.` }),
                 element('p', {
                     textContent: state.preview
@@ -457,7 +450,7 @@
                 element('p', { className: 'hint', textContent: 'Projects are kept in this browser only. Export one as JSON to keep a copy elsewhere.' })
             ], closeDialog => [
                 button('Close', closeDialog),
-                button('New Project', () => {
+                button('New project', () => {
                     if (!canLeave()) return;
                     const id = createProject(ProjectFile.DEFAULT_NAME, { tables: {}, relationships: [] });
                     if (!id) return;
@@ -559,13 +552,13 @@
                 body.push(element('p', { className: 'warning', textContent: 'This page was opened from your computer, so the link only works here.' }));
             }
 
-            openDialog('Share Schema', body, close => {
-                const copyButton = button('Copy Link', async () => {
+            openDialog('Share this schema', body, close => {
+                const copyButton = button('Copy link', async () => {
                     copyButton.textContent = await copyFrom(field) ? 'Copied' : 'Press Ctrl+C or Cmd+C to copy';
                 }, 'btn btn-success');
                 return [
                     button('Close', close),
-                    button('Download File', () => download(JSON.stringify(currentDocument(), null, 2), ProjectFile.fileName(state.name, 'json'))),
+                    button('Download file', () => download(JSON.stringify(currentDocument(), null, 2), ProjectFile.fileName(state.name, 'json'))),
                     copyButton
                 ];
             });
