@@ -185,16 +185,10 @@
             bottom: 0;
             overflow: auto;
             background-color: var(--page-color);
-            background-image: 
-                linear-gradient(var(--grid-color) 1px, transparent 1px), 
-                linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
-            background-size: 20px 20px;
         }
 
         .canvas {
             position: relative;
-            min-width: 2000px;
-            min-height: 2000px;
         }
 
         .table-card {
@@ -343,31 +337,11 @@
             gap: 5px;
         }
 
-        .relationship-line {
-            position: absolute;
-            pointer-events: none;
-            z-index: 50;
-        }
-
-        .relationship-line path {
-            stroke: var(--line-color);
-            stroke-width: 1.5;
-            fill: none;
-            stroke-dasharray: none;
-            pointer-events: stroke;
-        }
-
-        .relationship-line.selected path {
-            stroke: var(--primary-color);
-            stroke-width: 2.5;
-        }
-
-        .relationship-line-endpoint {
-            fill: var(--line-color);
-        }
-
-        .relationship-line.selected .relationship-line-endpoint {
-            fill: var(--primary-color);
+        .form-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 15px;
         }
 
         .modal-backdrop {
@@ -556,6 +530,7 @@
         .color-7 { background-color: #34495e; }
         .color-8 { background-color: #e67e22; }
     </style>
+    <link rel="stylesheet" href="css/canvas.css">
     <link rel="stylesheet" href="css/schema-settings.css">
     <link rel="stylesheet" href="css/projects.css">
     <link rel="stylesheet" href="css/ui.css">
@@ -631,9 +606,11 @@
             </div>
         </section>
 
-        <div class="controls" role="group" aria-label="Zoom">
+        <div class="controls" role="group" aria-label="View">
+            <button type="button" class="canvas-action" id="arrange-tables" title="Arrange all tables automatically">Arrange</button>
+            <button type="button" class="canvas-action" id="fit-all" title="Show every table">Fit all</button>
             <button type="button" class="zoom-control" id="zoom-out" aria-label="Zoom out">−</button>
-            <div class="zoom-level" id="zoom-level" role="status">100%</div>
+            <button type="button" class="zoom-level" id="zoom-level" aria-live="polite" title="Back to 100%">100%</button>
             <button type="button" class="zoom-control" id="zoom-in" aria-label="Zoom in">+</button>
         </div>
     </main>
@@ -1001,6 +978,8 @@
     <script src="vendor/xlsx-0.20.3.full.min.js"></script>
     <script src="js/reserved-words.js"></script>
     <script src="js/schema.js"></script>
+    <script src="js/layout.js"></script>
+    <script src="js/canvas.js"></script>
     <script src="js/schema-check.js"></script>
     <script src="js/project-file.js"></script>
     <script src="js/project-store.js"></script>
