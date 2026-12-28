@@ -32,12 +32,17 @@
         element('column-default-hint').textContent = DEFAULT_HINTS[type] || (isNumber ? 'A number' : TEXT_HINT);
     }
 
-    // Fill the fields from a column. The type list must already show the column's type.
-    function showColumn(column) {
+    // Fill the size fields. The type list must already show the column's type.
+    function showType(column) {
         const { length, precision, scale } = Schema.resolveType(column);
         element('column-length').value = length || Schema.DEFAULT_VARCHAR_LENGTH;
         element('column-precision').value = precision || Schema.DEFAULT_PRECISION;
         element('column-scale').value = scale ?? Schema.DEFAULT_SCALE;
+        updateFields();
+    }
+
+    // Fill all the fields from a column
+    function showColumn(column) {
         element('column-unique').checked = Boolean(column.isUnique);
         element('column-auto-increment').checked = Boolean(column.isAutoIncrement);
         element('column-default').value = column.default ?? '';
@@ -47,7 +52,7 @@
         element('references-on-delete').value = reference.onDelete || '';
         element('references-on-update').value = reference.onUpdate || '';
         element('references-name').value = reference.name || '';
-        updateFields();
+        showType(column);
     }
 
     // Read the fields that apply to the type. Returns { values } or, if one is wrong, its
@@ -203,6 +208,6 @@
     }
 
     root.ColumnSettings = {
-        init, showColumn, readColumn, readReference, shareRules, showIndexes, saveIndexes
+        init, showType, showColumn, readColumn, readReference, shareRules, showIndexes, saveIndexes
     };
 })(self);

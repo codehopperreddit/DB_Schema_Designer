@@ -292,7 +292,7 @@ async function exportShop(format) {
     });
     await create();
     // Rows follow a column when it is renamed or removed later
-    await page.locator('#table_1 .column-item').nth(2).click();
+    await page.locator('#table_1 .column-item').nth(2).dispatchEvent('click');
     await page.fill('#column-name', 'grand total');
     await page.click('#column-modal-save');
     assert.doesNotMatch(await exportAs(format), /INSERT/);
