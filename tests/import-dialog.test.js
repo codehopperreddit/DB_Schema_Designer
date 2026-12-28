@@ -235,19 +235,29 @@ test('Escape asks before edits are lost', async () => {
     assert.equal(dialogs.length, 1);
 });
 
-test('cells can be pasted and files can be dropped', async () => {
+test('copied cells can be pasted', async () => {
+    // Real keystrokes, because browsers differ in what a made-up paste event may hold
     await page.evaluate(() => {
-        const clipboardData = new DataTransfer();
-        clipboardData.setData('text/plain', 'id\tname\n1\tAnn\n');
-        document.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+        const source = document.createElement('textarea');
+        source.value = 'id\tname\n1\tAnn\n';
+        document.querySelector('#import-file-modal .modal-body').append(source);
+        source.select();
+    });
+    await page.keyboard.press('ControlOrMeta+C');
+    await page.evaluate(() => document.querySelector('#import-file-modal textarea').remove());
+    await page.keyboard.press('ControlOrMeta+V');
+    await page.waitForSelector('#import-tables li');
+    assert.deepEqual(await columns(), ['id int pk notnull', 'name varchar notnull']);
+    assert.equal(await page.inputValue('#table-name-from-file'), 'pasted_table');
+});
+
+test('files can be dropped', async () => {
+    await page.evaluate(() => {
         const dataTransfer = new DataTransfer();
         dataTransfer.items.add(new File(['x;y\n1,5;2\n'], 'dropped.csv'));
         document.getElementById('import-file-modal').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
     });
-    await page.waitForFunction(() => document.querySelectorAll('#import-tables li').length === 2);
-    await page.waitForSelector('#import-progress', { state: 'hidden' });
-    assert.deepEqual(await columns(), ['id int pk notnull', 'name varchar notnull']);
-    await page.click('#import-tables li:nth-child(2) button.import-table-name');
+    await page.waitForSelector('#import-tables li');
     assert.deepEqual(await columns(), ['x decimal(11,1) notnull', 'y int notnull']);
 });
 
