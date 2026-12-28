@@ -102,7 +102,7 @@ test('Enter saves, and several columns can be added in a row', async () => {
     await page.click('#column-modal-save-another');
     assert.equal(await page.inputValue('#column-name'), '');
     await page.click('#column-modal-save-another');
-    assert.match(dialogs[0], /enter a column name/);
+    assert.match(await page.textContent('#column-name-error'), /Enter a column name/);
     await page.fill('#column-name', 'email');
     await page.keyboard.press('Enter');
     assert.equal(await page.isVisible('#column-modal'), false);
@@ -183,7 +183,7 @@ test('names are edited in place', async () => {
     await page.click(`${row('table_1', 0)} .column-name`);
     await page.locator('.inline-edit').fill('email');
     await page.keyboard.press('Enter');
-    assert.match(dialogs[0], /already has a column/);
+    await page.waitForSelector('#toast:has-text("already has a column")');
     assert.equal(await page.locator('.inline-edit').count(), 1);
     await page.locator('.inline-edit').fill('user_pk');
     await page.keyboard.press('Enter');
@@ -200,12 +200,23 @@ test('names are edited in place', async () => {
     await page.locator('.inline-edit').fill('people');
     await page.mouse.click(800, 600);
     assert.equal(await page.textContent('#table_1 .table-card-header span'), 'people');
-    assert.equal(await page.textContent('#table-list .table-list-item span'), 'people');
+    assert.equal(await page.textContent('#table-list .table-list-name'), 'people');
     await page.dblclick('#table_1 .table-card-header span');
     await page.locator('.inline-edit').fill('Orders');
     await page.keyboard.press('Enter');
-    assert.match(dialogs.at(-1), /already a table named/);
+    await page.waitForSelector('#toast:has-text("already a table named")');
     assert.equal(await page.isVisible('#column-modal'), false);
+});
+
+test('Enter on a focused column name opens the dialog, and F2 renames in place', async () => {
+    await open();
+    await page.focus(`${row('table_1', 0)} .column-name`);
+    await page.keyboard.press('Enter');
+    assert.equal(await page.inputValue('#column-name'), 'id');
+    await page.click('#column-modal-cancel');
+    await page.focus(`${row('table_1', 0)} .column-name`);
+    await page.keyboard.press('F2');
+    assert.equal(await page.inputValue('.inline-edit'), 'id');
 });
 
 test('types are edited in place', async () => {
@@ -279,6 +290,8 @@ test('shortcuts act on the selection, and stay out of the way of typing', async 
     assert.equal(await page.inputValue('#table-name'), '');
     await page.keyboard.type('n c');
     assert.equal(await page.inputValue('#table-name'), 'n c');
+    // The first Escape only warns, because something was typed
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
 
     await page.click('#table_1 .table-card-header span');

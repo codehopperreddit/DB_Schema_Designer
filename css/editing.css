@@ -1,7 +1,9 @@
 /* Editing on the canvas: see js/editing.js */
 .column-item { position: relative; }
-.column-name, .column-type { cursor: text; border-radius: 3px; }
-.column-name:hover, .column-type:hover { background-color: rgba(52, 152, 219, 0.15); }
+.column-item .column-name, .column-item .column-type { cursor: text; border-radius: 3px; }
+/* Only as wide as its text, so the rest of the row still opens the dialog */
+.column-item .column-type { flex: 0 1 auto; margin-left: auto; }
+.column-name:hover, .column-type:hover { background-color: var(--selected-color); }
 
 .column-grip, .column-menu-btn {
     position: absolute;
@@ -36,8 +38,8 @@
     padding: 1px 4px;
     border: 1px solid var(--primary-color);
     border-radius: 3px;
-    background-color: white;
-    color: #222;
+    background-color: var(--surface-color);
+    color: var(--text-color);
     font-size: inherit;
     user-select: text;
 }
@@ -48,9 +50,9 @@ select.inline-edit { margin-left: auto; margin-right: 10px; }
     z-index: 1900;
     min-width: 180px;
     padding: 5px 0;
-    border: 1px solid #ddd;
+    border: 1px solid var(--border-color);
     border-radius: 6px;
-    background-color: white;
+    background-color: var(--surface-color);
     box-shadow: 0 5px 15px rgba(0, 0, 0, 0.25);
 }
 .context-menu button {
@@ -62,15 +64,15 @@ select.inline-edit { margin-left: auto; margin-right: 10px; }
     padding: 7px 14px;
     border: none;
     background: none;
-    color: #222;
+    color: var(--text-color);
     font-size: 0.9rem;
     text-align: left;
     cursor: pointer;
 }
-.context-menu button:focus, .context-menu button:enabled:hover { background-color: #e3f2fd; outline: none; }
-.context-menu button:disabled { color: #999; cursor: default; }
-.context-menu button.danger { color: #b03024; }
-.context-menu kbd { color: #666; font-size: 0.8rem; }
+.context-menu button:focus, .context-menu button:enabled:hover { background-color: var(--selected-color); outline: none; }
+.context-menu button:disabled { color: var(--muted-color); opacity: 0.6; cursor: default; }
+.context-menu button.danger { color: var(--danger-color); }
+.context-menu kbd { color: var(--muted-color); font-size: 0.8rem; }
 
 /* Delete sits apart from the buttons that keep the column */
 #column-modal-delete { margin-right: auto; }

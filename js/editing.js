@@ -292,6 +292,8 @@
         function handleClick(event) {
             const row = event.target.closest('.column-item');
             if (!row || inlineControl) return;
+            // Enter on a name opens the dialog, which has every setting. F2 renames in place.
+            const isMouse = event.detail > 0;
             const { tableId, index } = columnAt(row);
             const menuButton = event.target.closest('.column-menu-btn');
 
@@ -299,9 +301,9 @@
                 const box = menuButton.getBoundingClientRect();
                 menuButton.focus({ preventScroll: true });
                 openMenu(columnMenu(tableId, index), box.left, box.bottom, 'Column');
-            } else if (event.target.closest('.column-name')) {
+            } else if (isMouse && event.target.closest('.column-name')) {
                 renameColumn(tableId, index);
-            } else if (event.target.closest('.column-type')) {
+            } else if (isMouse && event.target.closest('.column-type')) {
                 changeType(tableId, index);
             } else if (!event.target.closest('.column-grip')) {
                 return;
