@@ -18,6 +18,9 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Share links: Send a schema as a link. It is packed into the link itself, so nothing is uploaded
 - Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL or MySQL
 - Pan and zoom: Move around large schemas, fit everything on screen, or jump to a table from the sidebar
+- Dark mode: Follows your system, or switch it at the top right
+- Small screens: The sidebar and toolbar fold away on phones
+- Keyboard: Everything can be reached with Tab. Select a table, then move it with the arrow keys, or faster with Shift
 
 # Privacy
 
@@ -25,8 +28,8 @@ Everything runs in your browser. The schemas you draw and the spreadsheets you i
 
 # How to Use
 
-- Create tables with the "New Table" button
-- Add columns using the "Add Column" button on each table
+- Create tables with the "New table" button
+- Add columns using the "Add column" button on each table
 - Create relationships by dragging the dot at the end of a column onto another column, or by marking a column as a foreign key
 - Arrange your schema by dragging tables around the canvas
 - Export your work using the Export button 
@@ -48,7 +51,7 @@ Projects and backups stay in one browser on one device. Export a project as JSON
 
 # Standout Features: 
 
-## "Import CSV/Excel" Button 
+## "Import spreadsheet" Button 
  
 ### Intelligent File Processing:
 - Supports both CSV and Excel (.xlsx, .xls) formats
@@ -78,7 +81,7 @@ Projects and backups stay in one browser on one device. Export a project as JSON
 
 # JSON Format
 
-This is the format that "Export Schema" writes and "Import Schema" reads:
+This is the format that "Export" writes and "Import schema" reads:
 
 ```json
 {

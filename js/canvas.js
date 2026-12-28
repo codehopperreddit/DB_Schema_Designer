@@ -32,6 +32,7 @@
 
         // What the pointer is doing: null, or { type, moved, startX, startY, ... }
         let gesture = null;
+        let pressed = false;
         let pointer = { x: 0, y: 0 };
         let pinch = null;
 
@@ -360,6 +361,16 @@
             redrawTable(tableId);
         }
 
+        // Move the selected tables together, stopping at the top and left edges
+        function moveSelection(moveX, moveY) {
+            const tables = [...app.selectedTables].map(id => app.tables[id]);
+            const x = Math.max(moveX, -Math.min(...tables.map(table => table.x)));
+            const y = Math.max(moveY, -Math.min(...tables.map(table => table.y)));
+            tables.forEach(table => moveTable(table.id, table.x + x, table.y + y));
+            redraw();
+            tableElement(app.selectedTable).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+
         // Move a new table to the first free spot, counting from its place in the visible area
         function moveToFreeSpot(tableId) {
             const others = Object.keys(app.tables).filter(id => id !== tableId).map(tableBox).filter(Boolean);
@@ -415,7 +426,11 @@
             toggle.title = table.collapsed ? 'Show all columns' : 'Show only key columns';
             toggle.setAttribute('aria-label', toggle.title);
             toggle.setAttribute('aria-expanded', String(!table.collapsed));
-            toggle.addEventListener('click', () => onCollapse(tableId));
+            toggle.addEventListener('click', () => {
+                onCollapse(tableId);
+                // Redrawing the table replaced this button
+                el.querySelector('.collapse-table-btn').focus();
+            });
             el.querySelector('.table-card-header').prepend(toggle);
 
             el.querySelectorAll('.column-item').forEach(row => {
@@ -496,8 +511,10 @@
                 return;
             }
 
+            // The zoom buttons and the welcome message sit on top of the canvas
+            if (target !== container && !canvas.contains(target)) return;
             // Ignore presses on the scrollbars
-            if (target !== canvas && !canvas.contains(target)) {
+            if (target === container) {
                 const rect = container.getBoundingClientRect();
                 if (event.clientX - rect.left >= container.clientWidth ||
                     event.clientY - rect.top >= container.clientHeight) return;
@@ -532,16 +549,15 @@
                 updateHighlights();
                 return;
             }
-            if (event.target.closest('button')) return;
-
-            if (event.shiftKey || event.ctrlKey || event.metaKey) {
+            const onButton = event.target.closest('button');
+            if (!onButton && (event.shiftKey || event.ctrlKey || event.metaKey)) {
                 toggleTable(card.id);
                 return;
             }
             const wasSelected = app.selectedTables.has(card.id);
             if (!wasSelected) selectTable(card.id);
 
-            if (event.target.closest('.table-card-header')) {
+            if (!onButton && event.target.closest('.table-card-header')) {
                 startGesture('move', event, {
                     tableId: card.id,
                     // A click on one of several selected tables selects just that one
@@ -731,6 +747,9 @@
 
         // ---- Events ----
 
+        window.addEventListener('pointerdown', () => { pressed = true; }, true);
+        ['pointerup', 'pointercancel'].forEach(type =>
+            window.addEventListener(type, () => { pressed = false; }, true));
         container.addEventListener('pointerdown', handlePointerDown);
         window.addEventListener('pointermove', handlePointerMove);
         window.addEventListener('pointerup', handlePointerUp);
@@ -772,8 +791,9 @@
         return {
             tableRendered, tableRemoved, reset, queueRedraw,
             selectTable, selectRelationship, clearSelection, jumpToTable, revealTable,
-            setZoom, fitAll, restoreView, moveToFreeSpot, keepOnCanvas, arrange,
-            isBusy: () => gesture !== null
+            setZoom, fitAll, restoreView, moveToFreeSpot, moveSelection, keepOnCanvas, arrange,
+            isBusy: () => gesture !== null,
+            isPressed: () => pressed
         };
     }
 

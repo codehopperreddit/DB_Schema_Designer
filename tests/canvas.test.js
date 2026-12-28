@@ -345,8 +345,10 @@ test('Arrange separates overlapping tables, and an import without positions is a
 test('a collapsed table shows only its keys, also after a refresh', async () => {
     await load(shop());
     const visible = () => page.locator('#table_2 .column-item:visible .column-name').allTextContents();
-    await page.click('#table_2 .collapse-table-btn');
+    await page.focus('#table_2 .collapse-table-btn');
+    await page.keyboard.press('Enter');
     assert.deepEqual(await visible(), ['id', 'buyer_id', 'seller_id']);
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'collapse-table-btn');
     await page.reload();
     assert.deepEqual(await visible(), ['id', 'buyer_id', 'seller_id']);
     await page.click('#table_2 .collapse-table-btn');
