@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 selectedRelationship: null,
                 editingTable: null,
                 editingColumn: null,
+                // Whether the type in the column dialog was picked by hand
+                typeChosen: false,
                 isDragging: false,
                 dragOffsetX: 0,
                 dragOffsetY: 0,
@@ -43,11 +45,13 @@ document.addEventListener('DOMContentLoaded', function() {
             const tableModalCancel = document.getElementById('table-modal-cancel');
             const tableModalClose = document.getElementById('table-modal-close');
             const tableNameInput = document.getElementById('table-name');
-            const colorOptions = document.querySelectorAll('.color-option');
+            const colorOptions = document.querySelectorAll('#table-modal .color-option');
 
             const columnModal = document.getElementById('column-modal');
             const columnModalTitle = document.getElementById('column-modal-title');
             const columnModalSave = document.getElementById('column-modal-save');
+            const columnModalSaveAnother = document.getElementById('column-modal-save-another');
+            const columnModalDelete = document.getElementById('column-modal-delete');
             const columnModalCancel = document.getElementById('column-modal-cancel');
             const columnModalClose = document.getElementById('column-modal-close');
             const columnNameInput = document.getElementById('column-name');
@@ -106,7 +110,34 @@ document.addEventListener('DOMContentLoaded', function() {
                 getSchema: () => ({ tables: app.tables, relationships: app.relationships }),
                 parseImport: ProjectFile.parse,
                 loadSchema,
-                isBusy: () => app.isDragging || isDialogOpen()
+                isBusy: () => app.isDragging || isDialogOpen() || editing.isBusy()
+            });
+
+            // Renaming in place, reordering, the right-click menu and shortcuts. See editing.js.
+            const editing = Editing.create({
+                app,
+                canvas,
+                container: canvasContainer,
+                tableList,
+                typeSelect: columnTypeSelect,
+                isDialogOpen,
+                actions: {
+                    renderTable,
+                    selectTable,
+                    newTable: openCreateTableModal,
+                    openTable: openEditTableModal,
+                    renameTable,
+                    duplicateTable,
+                    deleteTable: confirmDeleteTable,
+                    openAddColumn: openAddColumnModal,
+                    openColumn: openEditColumnModal,
+                    changeColumn,
+                    withType,
+                    moveColumn,
+                    duplicateColumn,
+                    deleteColumn: confirmDeleteColumn,
+                    deleteRelationship: confirmDeleteRelationship
+                }
             });
 
             // Call after every change so a refresh doesn't lose it
@@ -161,12 +192,66 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Remove from tables object
                 delete app.tables[tableId];
+                if (app.selectedTable === tableId) app.selectedTable = null;
                 
                 // Columns that referenced this table are no longer foreign keys
                 clearReferences(ref => ref.table === tableId);
                 
                 // Update table list
                 renderTableList();
+                saveToBrowser();
+            }
+
+            // Ask first, and say which foreign keys go with the table
+            function confirmDeleteTable(tableId) {
+                const links = LinkRules.linksTo(app.tables, tableId).filter(link => link.tableId !== tableId);
+                if (confirm(`Are you sure you want to delete the table "${app.tables[tableId].name}"?${describeLostLinks(links)}`)) {
+                    deleteTable(tableId);
+                }
+            }
+
+            function describeLostLinks(links) {
+                if (links.length === 0) return '';
+                return `\n\nThese columns link to it and will become plain columns: ${LinkRules.listNames(links.map(link => link.label))}.`;
+            }
+
+            // Returns false when the name can't be used
+            function renameTable(tableId, name) {
+                if (!name) {
+                    alert('Please enter a table name.');
+                    return false;
+                }
+                const isTaken = Object.values(app.tables).some(table =>
+                    table.id !== tableId && table.name.toLowerCase() === name.toLowerCase());
+                if (isTaken) {
+                    alert(`There is already a table named "${name}".`);
+                    return false;
+                }
+                app.tables[tableId].name = name;
+                renderTable(tableId);
+                renderTableList();
+                saveToBrowser();
+                return true;
+            }
+
+            // Copy a table with its columns, next to the original
+            function duplicateTable(tableId) {
+                const table = app.tables[tableId];
+                const name = LinkRules.copyName(table.name, Object.values(app.tables).map(other => other.name));
+                const { columns, ...settings } = structuredClone(table);
+                const copyId = createTable(name, table.x + 40, table.y + 40, table.color, columns);
+                // Keep settings that createTable doesn't know
+                app.tables[copyId] = { ...settings, ...app.tables[copyId] };
+                
+                columns.forEach(column => {
+                    if (!column.references) return;
+                    // A table that links to itself should not link to the original
+                    if (column.references.table === tableId) column.references.table = copyId;
+                    createRelationship(copyId, column.name, column.references.table, column.references.column);
+                });
+                
+                renderTable(copyId);
+                selectTable(copyId);
                 saveToBrowser();
             }
 
@@ -266,7 +351,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // Delete a column
-            // eslint-disable-next-line no-unused-vars -- the page has no button for this yet
             function deleteColumn(tableId, columnIndex) {
                 const table = app.tables[tableId];
                 const column = table.columns[columnIndex];
@@ -287,6 +371,123 @@ document.addEventListener('DOMContentLoaded', function() {
                 clearReferences(ref => ref.table === tableId && ref.column === column.name);
                 renderTable(tableId);
                 saveToBrowser();
+            }
+
+            // Returns true if the column was deleted
+            function confirmDeleteColumn(tableId, columnIndex) {
+                const table = app.tables[tableId];
+                const { name } = table.columns[columnIndex];
+                const links = LinkRules.linksTo(app.tables, tableId, name);
+                if (!confirm(`Delete the column "${table.name}.${name}"?${describeLostLinks(links)}`)) return false;
+                deleteColumn(tableId, columnIndex);
+                return true;
+            }
+
+            // Relationships use column names, so changing the order doesn't affect them
+            function moveColumn(tableId, from, to) {
+                const { columns } = app.tables[tableId];
+                columns.splice(to, 0, ...columns.splice(from, 1));
+                renderTable(tableId);
+                saveToBrowser();
+            }
+
+            // Copy a column to the row below it
+            function duplicateColumn(tableId, columnIndex) {
+                const { columns } = app.tables[tableId];
+                const copy = structuredClone(columns[columnIndex]);
+                copy.name = LinkRules.copyName(copy.name, columns.map(column => column.name));
+                // A second key column would change what the primary key means
+                copy.isPrimaryKey = false;
+                // Databases allow one auto-increment column, and it has to be a key
+                delete copy.isAutoIncrement;
+                
+                columns.splice(columnIndex + 1, 0, copy);
+                if (copy.references) {
+                    createRelationship(tableId, copy.name, copy.references.table, copy.references.column);
+                }
+                renderTable(tableId);
+                saveToBrowser();
+            }
+
+            // Turn a foreign key back into a plain column
+            function deleteRelationship(relationshipId) {
+                const rel = app.relationships.find(r => r.id === relationshipId);
+                const { columns } = app.tables[rel.sourceTable];
+                const index = columns.findIndex(column => column.name === rel.sourceColumn);
+                app.selectedRelationship = null;
+                updateColumn(rel.sourceTable, index, { ...columns[index], isForeignKey: false, references: null });
+            }
+
+            function confirmDeleteRelationship(relationshipId) {
+                const rel = app.relationships.find(r => r.id === relationshipId);
+                const source = `${app.tables[rel.sourceTable].name}.${rel.sourceColumn}`;
+                const target = `${app.tables[rel.targetTable].name}.${rel.targetColumn}`;
+                if (confirm(`Remove the link from "${source}" to "${target}"? The columns stay.`)) {
+                    deleteRelationship(relationshipId);
+                }
+            }
+
+            // A copy of the column with another type, at that type's default size
+            function withType(column, type) {
+                const size = type === 'varchar' ? { length: Schema.DEFAULT_VARCHAR_LENGTH } : {};
+                return LinkRules.withTypeOf(column, { type, ...size });
+            }
+
+            // Add a column, or change the one at `columnIndex`, after checking its name and the
+            // foreign keys it affects. Returns false when nothing was changed.
+            function changeColumn(tableId, columnIndex, column) {
+                const table = app.tables[tableId];
+                const oldColumn = columnIndex === null ? null : table.columns[columnIndex];
+                
+                if (!column.name) {
+                    alert('Please enter a column name.');
+                    return false;
+                }
+                if (Schema.hasColumn(table.columns, column.name, columnIndex === null ? -1 : columnIndex)) {
+                    alert(`This table already has a column named "${column.name}".`);
+                    return false;
+                }
+                
+                const label = `${table.name}.${column.name}`;
+                if (column.references) {
+                    const target = app.tables[column.references.table];
+                    const targetColumn = target.columns.find(other => other.name === column.references.column);
+                    const targetLabel = `${target.name}.${targetColumn.name}`;
+                    const isNewLink = !oldColumn || !oldColumn.references ||
+                        oldColumn.references.table !== target.id || oldColumn.references.column !== targetColumn.name;
+                    
+                    if (isNewLink && !LinkRules.isKey(target, targetColumn.name) &&
+                        !confirm(`"${targetLabel}" is not a primary key on its own or a unique column, so most databases will reject this foreign key. Save it anyway?`)) {
+                        return false;
+                    }
+                    // Only ask when this edit causes the difference
+                    const isNewType = isNewLink || !LinkRules.sameType(oldColumn, column);
+                    if (isNewType && !LinkRules.sameType(column, targetColumn) &&
+                        confirm(`"${label}" is ${column.type} but it links to "${targetLabel}", which is ${targetColumn.type}. Linked columns need the same type. Change "${label}" to ${Schema.displayType(targetColumn)}?`)) {
+                        column = LinkRules.withTypeOf(column, targetColumn);
+                    }
+                }
+                
+                const newColumns = [...table.columns];
+                newColumns[columnIndex === null ? newColumns.length : columnIndex] = column;
+                const { noLongerKeys, otherTypes } = LinkRules.brokenLinks(app.tables, tableId, newColumns);
+                const names = links => LinkRules.listNames(links.map(link => link.label));
+                
+                if (noLongerKeys.length > 0 &&
+                    !confirm(`Foreign keys need to point at a primary key or a unique column. After this change, these would not: ${names(noLongerKeys)}. Save it anyway?`)) {
+                    return false;
+                }
+                if (otherTypes.length > 0 &&
+                    confirm(`These columns link to "${table.name}.${oldColumn.name}" and need the same type: ${names(otherTypes)}. Change them to ${Schema.displayType(column)} too?`)) {
+                    otherTypes.forEach(link => {
+                        app.tables[link.tableId].columns[link.index] = LinkRules.withTypeOf(link.column, column);
+                        renderTable(link.tableId);
+                    });
+                }
+                
+                if (oldColumn) updateColumn(tableId, columnIndex, column);
+                else addColumn(tableId, column);
+                return true;
             }
 
             // Create a relationship between two tables
@@ -341,6 +542,8 @@ document.addEventListener('DOMContentLoaded', function() {
                                     ${column.isPrimaryKey ? '<span class="column-icon primary-key" title="Primary Key">🔑</span>' : ''}
                                     ${column.isForeignKey ? '<span class="column-icon foreign-key" title="Foreign Key">🔗</span>' : ''}
                                     ${column.isNotNull ? '<span class="column-icon not-null" title="Not Null">*</span>' : ''}
+                                    <button type="button" class="column-grip" tabindex="-1" aria-hidden="true" title="Drag to reorder">⠿</button>
+                                    <button type="button" class="column-menu-btn" aria-haspopup="menu" aria-label="Actions for column ${escapeHtml(column.name)}" title="More actions">⋮</button>
                                 </li>
                             `).join('')}
                         </ul>
@@ -357,11 +560,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const columnItems = tableEl.querySelectorAll('.column-item');
                 
                 editTableBtn.addEventListener('click', () => openEditTableModal(tableId));
-                deleteTableBtn.addEventListener('click', () => {
-                    if (confirm(`Are you sure you want to delete the table "${table.name}"?`)) {
-                        deleteTable(tableId);
-                    }
-                });
+                deleteTableBtn.addEventListener('click', () => confirmDeleteTable(tableId));
                 
                 addColumnBtn.addEventListener('click', () => openAddColumnModal(tableId));
                 
@@ -414,9 +613,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     
                     deleteBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
-                        if (confirm(`Are you sure you want to delete the table "${table.name}"?`)) {
-                            deleteTable(table.id);
-                        }
+                        confirmDeleteTable(table.id);
                     });
                     
                     tableList.appendChild(li);
@@ -634,6 +831,36 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnLengthRow.style.display = columnTypeSelect.value === 'varchar' ? 'block' : 'none';
             }
 
+            // Imported schemas can use types that aren't in the list
+            function setColumnType(type) {
+                columnTypeSelect.querySelectorAll('[data-imported]').forEach(option => option.remove());
+                if (![...columnTypeSelect.options].some(option => option.value === type)) {
+                    const option = new Option(type, type);
+                    option.dataset.imported = '';
+                    columnTypeSelect.add(option);
+                }
+                columnTypeSelect.value = type;
+            }
+
+            // The table's own columns come last, for links such as employees.manager_id
+            function fillReferencesTables(tableId) {
+                referencesTable.innerHTML = '';
+                const others = Object.values(app.tables).filter(table => table.id !== tableId);
+                others.forEach(table => referencesTable.add(new Option(table.name, table.id)));
+                referencesTable.add(new Option(`${app.tables[tableId].name} (this table)`, tableId));
+            }
+
+            // A new foreign key starts with the type of the column it links to
+            function matchReferencedType() {
+                if (app.editingColumn !== null || app.typeChosen || !columnForeignKey.checked) return;
+                const target = app.tables[referencesTable.value];
+                const column = target && target.columns.find(other => other.name === referencesColumn.value);
+                if (!column) return;
+                setColumnType(column.type);
+                columnLength.value = column.length || Schema.DEFAULT_VARCHAR_LENGTH;
+                updateLengthVisibility();
+            }
+
             // Open modal to add a column
             function openAddColumnModal(tableId) {
                 app.editingTable = tableId;
@@ -642,7 +869,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnModalTitle.textContent = 'Add New Column';
                 columnModalSave.textContent = 'Add Column';
                 columnNameInput.value = '';
-                columnTypeSelect.value = 'int';
+                setColumnType('int');
+                app.typeChosen = false;
+                columnModalSaveAnother.style.display = '';
+                columnModalDelete.style.display = 'none';
                 columnLength.value = Schema.DEFAULT_VARCHAR_LENGTH;
                 updateLengthVisibility();
                 columnPrimaryKey.checked = false;
@@ -650,16 +880,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnForeignKey.checked = false;
                 foreignKeyOptions.style.display = 'none';
                 
-                // Fill reference tables dropdown
-                referencesTable.innerHTML = '';
-                Object.values(app.tables).forEach(table => {
-                    if (table.id !== tableId) {
-                        const option = document.createElement('option');
-                        option.value = table.id;
-                        option.textContent = table.name;
-                        referencesTable.appendChild(option);
-                    }
-                });
+                fillReferencesTables(tableId);
                 
                 // Handle references table change
                 updateReferencesColumnDropdown();
@@ -679,11 +900,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnModalTitle.textContent = 'Edit Column';
                 columnModalSave.textContent = 'Update Column';
                 columnNameInput.value = column.name;
-                // Imported schemas can use types that aren't in the list
-                if (![...columnTypeSelect.options].some(option => option.value === column.type)) {
-                    columnTypeSelect.add(new Option(column.type, column.type));
-                }
-                columnTypeSelect.value = column.type;
+                setColumnType(column.type);
+                columnModalSaveAnother.style.display = 'none';
+                columnModalDelete.style.display = '';
                 columnLength.value = column.length || Schema.DEFAULT_VARCHAR_LENGTH;
                 updateLengthVisibility();
                 columnPrimaryKey.checked = column.isPrimaryKey;
@@ -696,16 +915,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     foreignKeyOptions.style.display = 'none';
                 }
                 
-                // Fill reference tables dropdown
-                referencesTable.innerHTML = '';
-                Object.values(app.tables).forEach(table => {
-                    if (table.id !== tableId) {
-                        const option = document.createElement('option');
-                        option.value = table.id;
-                        option.textContent = table.name;
-                        referencesTable.appendChild(option);
-                    }
-                });
+                fillReferencesTables(tableId);
                 
                 // Set selected reference table if this is a foreign key
                 if (column.isForeignKey && column.references) {
@@ -731,11 +941,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (referencesTable.value) {
                     const refTable = app.tables[referencesTable.value];
                     if (refTable) {
-                        refTable.columns.forEach(column => {
-                            const option = document.createElement('option');
-                            option.value = column.name;
-                            option.textContent = column.name;
-                            referencesColumn.appendChild(option);
+                        refTable.columns.forEach((column, index) => {
+                            // A column can't link to itself
+                            if (refTable.id === app.editingTable && index === app.editingColumn) return;
+                            const isKey = LinkRules.isKey(refTable, column.name);
+                            const option = new Option(isKey ? `${column.name} (key)` : column.name, column.name);
+                            referencesColumn.add(option);
+                            // Start on a column that a foreign key can point at
+                            if (isKey && !referencesColumn.querySelector('[data-key]')) {
+                                option.dataset.key = '';
+                                option.selected = true;
+                            }
                         });
                     }
                 }
@@ -750,8 +966,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     return;
                 }
                 
-                // Get selected color
-                let selectedColor = '#3498db';
+                // Get selected color. An imported color isn't among the options, so nothing is selected.
+                let selectedColor = app.editingTable ? app.tables[app.editingTable].color : '#3498db';
                 colorOptions.forEach(option => {
                     if (option.classList.contains('selected')) {
                         selectedColor = option.getAttribute('data-color');
@@ -773,7 +989,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 tableModal.style.display = 'none';
             }
 
-            // Save a column
+            // Save a column. Returns false when it still needs a change.
             function saveColumn() {
                 const name = columnNameInput.value.trim();
                 const type = columnTypeSelect.value;
@@ -781,22 +997,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 const isNotNull = columnNotNull.checked;
                 const isForeignKey = columnForeignKey.checked;
                 
-                if (!name) {
-                    alert('Please enter a column name.');
-                    return;
-                }
-                
-                const siblings = app.tables[app.editingTable].columns;
-                const ignoreIndex = app.editingColumn === null ? -1 : app.editingColumn;
-                if (Schema.hasColumn(siblings, name, ignoreIndex)) {
-                    alert(`This table already has a column named "${name}".`);
-                    return;
-                }
-                
                 const length = Number(columnLength.value);
                 if (type === 'varchar' && !Schema.isValidLength(length)) {
                     alert(`Please enter a length from 1 to ${Schema.MAX_VARCHAR_LENGTH}.`);
-                    return;
+                    return false;
                 }
                 
                 let references = null;
@@ -804,7 +1008,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (isForeignKey) {
                     if (!referencesTable.value || !referencesColumn.value) {
                         alert('Please select a reference table and column.');
-                        return;
+                        return false;
                     }
                     
                     references = {
@@ -813,7 +1017,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     };
                 }
                 
+                // Start from the old column, to keep settings this form doesn't show
+                const oldColumn = app.editingColumn === null ? null : app.tables[app.editingTable].columns[app.editingColumn];
+                const base = !oldColumn || oldColumn.type === type ? oldColumn : LinkRules.withTypeOf(oldColumn, { type });
                 const column = {
+                    ...base,
                     name,
                     type,
                     isPrimaryKey,
@@ -826,15 +1034,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     column.length = length;
                 }
                 
-                if (app.editingColumn !== null) {
-                    // Update existing column
-                    updateColumn(app.editingTable, app.editingColumn, column);
-                } else {
-                    // Add new column
-                    addColumn(app.editingTable, column);
-                }
+                if (!changeColumn(app.editingTable, app.editingColumn, column)) return false;
                 
                 columnModal.style.display = 'none';
+                return true;
             }
 
             // Open import file modal
@@ -1360,16 +1563,32 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Column modal
                 columnModalSave.addEventListener('click', saveColumn);
+                columnModalSaveAnother.addEventListener('click', () => {
+                    if (saveColumn()) openAddColumnModal(app.editingTable);
+                });
+                columnModalDelete.addEventListener('click', () => {
+                    if (confirmDeleteColumn(app.editingTable, app.editingColumn)) columnModal.style.display = 'none';
+                });
+                editing.saveOnEnter(tableModal, tableModalSave);
+                editing.saveOnEnter(columnModal, columnModalSave);
                 columnModalCancel.addEventListener('click', () => { columnModal.style.display = 'none'; });
                 columnModalClose.addEventListener('click', () => { columnModal.style.display = 'none'; });
                 
-                columnTypeSelect.addEventListener('change', updateLengthVisibility);
+                columnTypeSelect.addEventListener('change', () => {
+                    app.typeChosen = true;
+                    updateLengthVisibility();
+                });
                 
                 columnForeignKey.addEventListener('change', () => {
                     foreignKeyOptions.style.display = columnForeignKey.checked ? 'block' : 'none';
+                    matchReferencedType();
                 });
                 
-                referencesTable.addEventListener('change', updateReferencesColumnDropdown);
+                referencesTable.addEventListener('change', () => {
+                    updateReferencesColumnDropdown();
+                    matchReferencedType();
+                });
+                referencesColumn.addEventListener('change', matchReferencedType);
                 
                 // Import File modal
                 importFileInput.addEventListener('change', handleFileSelect);
@@ -1444,17 +1663,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Keyboard shortcuts
                 document.addEventListener('keydown', (event) => {
                     // Delete selected items
-                    if (event.key === 'Delete') {
+                    if (event.key === 'Delete' || event.key === 'Backspace') {
                         // Leave the key alone while a dialog is open or text is being edited
                         const isEditing = event.target.closest('input, textarea, select');
                         
-                        if (app.selectedTable && !isDialogOpen() && !isEditing) {
-                            const tableId = app.selectedTable;
-                            const table = app.tables[tableId];
-                            if (confirm(`Are you sure you want to delete the table "${table.name}"?`)) {
-                                deleteTable(tableId);
-                            }
-                        }
+                        if (isDialogOpen() || isEditing) return;
+                        if (app.selectedTable) confirmDeleteTable(app.selectedTable);
+                        else if (app.selectedRelationship) confirmDeleteRelationship(app.selectedRelationship);
                     }
                     
                     // Escape to close modals

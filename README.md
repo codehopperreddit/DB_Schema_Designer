@@ -9,6 +9,9 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Create and manage tables: Add, edit, and delete database tables
 - Define columns: Specify column names, data types, and constraints (primary key, foreign key, not null)
 - Create relationships: Establish foreign key relationships between tables with visual connections
+- Edit in place: Click a column's name or type to change it, double-click a table's name to rename it, and drag a column by its handle to reorder it
+- Right-click menu: Rename, duplicate or delete a table, column or relationship
+- Foreign key checks: Get a warning when a link points at a column that isn't a key, or when the types differ
 - Drag and position: Arrange your schema visually by dragging tables
 - Color coding: Assign different colors to tables for better organization
 - Autosave: Your work is kept in this browser, so a refresh doesn't lose it
@@ -32,6 +35,18 @@ Everything runs in your browser. The schemas you draw and the spreadsheets you i
 - Rename the project at the top of the sidebar, and use Projects to start or open another
 
 Projects and backups stay in one browser on one device. Export a project as JSON to keep a copy elsewhere.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| N | New table |
+| C | Add a column to the selected table |
+| F2 | Rename the selected table or focused column |
+| Ctrl+D or Cmd+D | Duplicate the selected table or focused column |
+| Alt+Up, Alt+Down | Move the focused column |
+| Delete or Backspace | Delete the selected table or relationship, or the focused column |
+| Enter | Save the open table or column dialog |
 
 # Standout Features: 
 

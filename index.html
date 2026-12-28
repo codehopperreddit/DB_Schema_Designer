@@ -542,6 +542,7 @@
         .color-8 { background-color: #e67e22; }
     </style>
     <link rel="stylesheet" href="css/projects.css">
+    <link rel="stylesheet" href="css/editing.css">
 </head>
 <body>
     <div class="toolbar">
@@ -679,7 +680,9 @@
                 </div>
             </div>
             <div class="modal-footer">
+                <button class="btn btn-danger" id="column-modal-delete">Delete Column</button>
                 <button class="btn" id="column-modal-cancel">Cancel</button>
+                <button class="btn" id="column-modal-save-another">Save and Add Another</button>
                 <button class="btn btn-success" id="column-modal-save">Add Column</button>
             </div>
         </div>
@@ -809,6 +812,8 @@
     <script src="js/project-file.js"></script>
     <script src="js/project-store.js"></script>
     <script src="js/projects.js"></script>
+    <script src="js/link-rules.js"></script>
+    <script src="js/editing.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

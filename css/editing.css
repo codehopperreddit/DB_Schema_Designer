@@ -1,0 +1,76 @@
+/* Editing on the canvas: see js/editing.js */
+.column-item { position: relative; }
+.column-name, .column-type { cursor: text; border-radius: 3px; }
+.column-name:hover, .column-type:hover { background-color: rgba(52, 152, 219, 0.15); }
+
+.column-grip, .column-menu-btn {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 15px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font-size: 0.8rem;
+    line-height: 1;
+    opacity: 0;
+}
+.column-grip { left: 0; cursor: grab; touch-action: none; }
+.column-menu-btn { right: 0; cursor: pointer; font-weight: bold; }
+.column-item:hover .column-grip, .column-item:hover .column-menu-btn,
+.column-grip:focus-visible, .column-menu-btn:focus-visible { opacity: 0.7; }
+.column-item .column-menu-btn:hover, .column-item .column-grip:hover { opacity: 1; }
+/* Touch screens have no hover */
+@media (hover: none) {
+    .column-grip, .column-menu-btn { opacity: 0.7; }
+}
+
+.column-item.moving { opacity: 0.5; }
+.column-item.drop-before { box-shadow: 0 2px 0 var(--primary-color) inset; }
+.column-item.drop-after { box-shadow: 0 -2px 0 var(--primary-color) inset; }
+
+.inline-edit {
+    min-width: 0;
+    max-width: 170px;
+    padding: 1px 4px;
+    border: 1px solid var(--primary-color);
+    border-radius: 3px;
+    background-color: white;
+    color: #222;
+    font-size: inherit;
+    user-select: text;
+}
+select.inline-edit { margin-left: auto; margin-right: 10px; }
+
+.context-menu {
+    position: fixed;
+    z-index: 1900;
+    min-width: 180px;
+    padding: 5px 0;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background-color: white;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.25);
+}
+.context-menu button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 25px;
+    width: 100%;
+    padding: 7px 14px;
+    border: none;
+    background: none;
+    color: #222;
+    font-size: 0.9rem;
+    text-align: left;
+    cursor: pointer;
+}
+.context-menu button:focus, .context-menu button:enabled:hover { background-color: #e3f2fd; outline: none; }
+.context-menu button:disabled { color: #999; cursor: default; }
+.context-menu button.danger { color: #b03024; }
+.context-menu kbd { color: #666; font-size: 0.8rem; }
+
+/* Delete sits apart from the buttons that keep the column */
+#column-modal-delete { margin-right: auto; }
