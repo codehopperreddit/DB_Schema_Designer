@@ -251,6 +251,36 @@ test('columns are reordered by dragging and with the keyboard', async () => {
     assert.equal((await schema()).relationships.length, 1);
 });
 
+test('a column in a collapsed table is dropped where it is shown', async () => {
+    await open([{ name: 'a', type: 'int' }, id, { name: 'code', type: 'int', isPrimaryKey: true }]);
+    await page.click('#table_1 .collapse-table-btn');
+    const middle = async index => {
+        const box = await page.locator(row('table_1', index)).boundingBox();
+        return { x: box.x + 6, y: box.y + box.height / 2 };
+    };
+    const from = await middle(1);
+    const to = await middle(2);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y + 8, { steps: 4 });
+    await page.mouse.up();
+    assert.deepEqual(await names('table_1'), ['a', 'code', 'id']);
+});
+
+test('several selected tables are deleted or duplicated together', async () => {
+    await open();
+    await page.click('#table_1 .table-card-header > span');
+    await page.click('#table_2 .table-card-header > span', { modifiers: ['Shift'] });
+    await page.keyboard.press('Control+d');
+    assert.equal(await page.locator('.table-card').count(), 4);
+
+    await page.click('#table_1 .table-card-header > span');
+    await page.click('#table_2 .table-card-header > span', { modifiers: ['Shift'] });
+    await page.keyboard.press('Delete');
+    assert.match(dialogs.at(-1), /delete 2 tables[^]*orders_copy\.user_id/);
+    assert.equal(await page.locator('.table-card').count(), 2);
+});
+
 test('columns and tables can be duplicated', async () => {
     await open(undefined, [foreignKey('user_id', 'u', { isPrimaryKey: true }), foreignKey('parent_id', 'o'), { name: 'id', type: 'int' }]);
     await page.click(`${row('table_2', 0)} .column-menu-btn`);
@@ -278,7 +308,7 @@ test('a copied column keeps its settings, but not its place in a combined foreig
     assert.deepEqual(copy.references, { table: 'table_1', column: 'a', onDelete: 'CASCADE' });
 
     // Removing a combined foreign key removes all of its columns' links
-    await page.locator('.relationship-line').first().dispatchEvent('click');
+    await page.locator('.relationship-line').first().dispatchEvent('pointerdown', { button: 0 });
     await page.keyboard.press('Delete');
     assert.match(dialogs.at(-1), /"orders\.a, b" to "users\.a, b"/);
     const { tables } = await schema();
@@ -347,7 +377,7 @@ test('shortcuts act on the selection, and stay out of the way of typing', async 
 
 test('a selected relationship can be removed with Delete', async () => {
     await open();
-    await page.locator('.relationship-line').dispatchEvent('click');
+    await page.locator('.relationship-line').dispatchEvent('pointerdown', { button: 0 });
     await page.keyboard.press('Delete');
     assert.match(dialogs[0], /Remove the link from "orders\.user_id" to "users\.id"/);
     const { tables, relationships } = await schema();

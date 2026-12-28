@@ -7,7 +7,7 @@
     const COPY_KEYS = isMac ? '⌘D' : 'Ctrl+D';
 
     // `actions` are the functions in app.js that change the schema
-    function create({ app, canvas, container, tableList, typeSelect, isDialogOpen, actions }) {
+    function create({ app, canvas, container, tableList, typeSelect, isBlocked, actions }) {
         let inlineControl = null;
         let menu = null;
         let menuOpener = null;
@@ -270,15 +270,16 @@
         function markDropPlace(event) {
             const rows = [...drag.row.parentElement.children];
             rows.forEach(row => row.classList.remove('drop-before', 'drop-after'));
-            // The gap the column would go in: 0 is above the first row
-            const gap = rows.filter(row => {
+            // The gap the column would go in: 0 is above the first row. A collapsed table hides some rows.
+            const next = rows.findIndex(row => {
                 const box = row.getBoundingClientRect();
-                return event.clientY > box.top + box.height / 2;
-            }).length;
+                return box.height > 0 && event.clientY <= box.top + box.height / 2;
+            });
+            const gap = next < 0 ? rows.length : next;
             drag.to = gap > drag.index ? gap - 1 : gap;
             if (drag.to === drag.index) return;
             if (gap < rows.length) rows[gap].classList.add('drop-before');
-            else rows.at(-1).classList.add('drop-after');
+            else rows.findLast(row => row.offsetHeight > 0).classList.add('drop-after');
         }
 
         function endDrag(shouldMove) {
@@ -294,6 +295,11 @@
             if (!row || inlineControl) return;
             // Enter on a name opens the dialog, which has every setting. F2 renames in place.
             const isMouse = event.detail > 0;
+            // These clicks add a table to the selection. See canvas.js.
+            if (event.shiftKey || event.ctrlKey || event.metaKey) {
+                event.stopPropagation();
+                return;
+            }
             const { tableId, index } = columnAt(row);
             const menuButton = event.target.closest('.column-menu-btn');
 
@@ -313,7 +319,7 @@
 
         function handleShortcut(event) {
             const target = event.target;
-            if (event.isComposing || isDialogOpen() || target.closest?.('input, textarea, select, [contenteditable]')) return;
+            if (event.isComposing || isBlocked() || target.closest?.('input, textarea, select, [contenteditable]')) return;
 
             const row = target.closest?.('.column-item');
             const column = row && columnAt(row);
@@ -324,7 +330,7 @@
 
             if (key === 'd' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
                 if (column) run = () => actions.duplicateColumn(column.tableId, column.index);
-                else if (tableId) run = () => actions.duplicateTable(tableId);
+                else if (app.selectedTables.size > 0) run = () => [...app.selectedTables].forEach(actions.duplicateTable);
             } else if (column && event.altKey && (key === 'arrowup' || key === 'arrowdown')) {
                 const to = column.index + (key === 'arrowup' ? -1 : 1);
                 const isPossible = to >= 0 && to < app.tables[column.tableId].columns.length;

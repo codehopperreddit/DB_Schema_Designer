@@ -13,7 +13,8 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Edit in place: Click a column's name or type to change it, double-click a table's name to rename it, and drag a column by its handle to reorder it
 - Right-click menu: Rename, duplicate or delete a table, column or relationship
 - Foreign key checks: Get a warning when a link points at a column that isn't a key, or when the types differ
-- Drag and position: Arrange your schema visually by dragging tables
+- Drag and position: Arrange your schema visually by dragging tables, or let "Arrange" do it
+- Relationship lines: Each line joins its own columns and shows one or many, required or optional
 - Color coding: Assign different colors to tables for better organization
 - Autosave: Your work is kept in this browser, so a refresh doesn't lose it
 - Projects: Keep several named schemas and switch between them
@@ -21,7 +22,7 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Share links: Send a schema as a link. It is packed into the link itself, so nothing is uploaded
 - Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL, MySQL or SQLite
 - Schema check: The export dialog lists what the chosen database would reject
-- Zoom controls: Adjust the canvas view for better visibility
+- Pan and zoom: Move around large schemas, fit everything on screen, or jump to a table from the sidebar
 - Dark mode: Follows your system, or switch it at the top right
 - Small screens: The sidebar and toolbar fold away on phones
 - Keyboard: Everything can be reached with Tab. Select a table, then move it with the arrow keys, or faster with Shift
@@ -34,12 +35,23 @@ Everything runs in your browser. The schemas you draw and the spreadsheets you i
 
 - Create tables with the "New table" button
 - Add columns using the "Add column" button on each table
-- Create relationships by marking columns as foreign keys
+- Create relationships by dragging the dot at the end of a column onto another column, or by marking a column as a foreign key
 - Arrange your schema by dragging tables around the canvas
 - Export your work using the Export button 
 - Rename the project at the top of the sidebar, and use Projects to start or open another
 
 Projects and backups stay in one browser on one device. Export a project as JSON to keep a copy elsewhere.
+
+## Canvas controls
+
+| Action | How |
+|---|---|
+| Move around | Drag empty canvas, or drag anywhere with the middle mouse button |
+| Zoom | Ctrl or Cmd with the wheel, pinch, or the buttons. Click the percentage for 100% |
+| Select several tables | Shift-click them, or hold Shift and drag a box |
+| Move without snapping | Hold Alt while dragging |
+| Cancel a drag | Escape |
+| Show only key columns | The arrow in the table's header |
 
 ## Keyboard shortcuts
 
@@ -48,9 +60,9 @@ Projects and backups stay in one browser on one device. Export a project as JSON
 | N | New table |
 | C | Add a column to the selected table |
 | F2 | Rename the selected table or focused column |
-| Ctrl+D or Cmd+D | Duplicate the selected table or focused column |
+| Ctrl+D or Cmd+D | Duplicate the selected tables or focused column |
 | Alt+Up, Alt+Down | Move the focused column |
-| Delete or Backspace | Delete the selected table or relationship, or the focused column |
+| Delete or Backspace | Delete the selected tables or line, or the focused column |
 | Enter | Save the open table or column dialog |
 
 # Standout Features: 
@@ -144,7 +156,8 @@ The app is a static site: open `index.html` or serve the folder. There is no bui
 - `js/schema.js`: checking schema files and generating SQL, with no page access
 - `js/schema-check.js`: finding what a database would reject
 - `js/column-settings.js` and `js/export.js`: the SQL settings in the dialogs, and the export dialog
-- `js/app.js`: the canvas, dialogs and file import
+- `js/app.js`: tables, columns and dialogs
+- `js/canvas.js` and `js/layout.js`: lines, dragging, selection, zoom and automatic layout
 - `js/project*.js`: projects, autosave, backups and share links
 - `vendor/`: PapaParse (MIT) for CSV and SheetJS (Apache-2.0) for Excel
 

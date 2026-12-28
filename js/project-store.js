@@ -7,7 +7,7 @@
     const PREFIX = 'db-schema-designer.';
     const PROJECT_PREFIX = `${PREFIX}project.`;
     const LAST_PROJECT_KEY = `${PREFIX}last-project`;
-    const ZOOM_KEY = `${PREFIX}zoom`;
+    const VIEW_KEY = `${PREFIX}view`;
     // Where the only schema was kept before there were projects
     const OLD_KEY = `${PREFIX}schema`;
     const BACKUPS_PER_KIND = 10;
@@ -89,8 +89,9 @@
         });
     }
 
-    const readZoom = () => Number(attempt(() => localStorage.getItem(ZOOM_KEY))) || 1;
-    const writeZoom = level => attempt(() => localStorage.setItem(ZOOM_KEY, level));
+    // The zoom level and scroll position: { zoom, left, top }
+    const readView = () => attempt(() => JSON.parse(localStorage.getItem(VIEW_KEY)));
+    const writeView = view => attempt(() => localStorage.setItem(VIEW_KEY, JSON.stringify(view)));
 
     // Backups
 
@@ -148,6 +149,6 @@
 
     root.ProjectStore = {
         projectKey, newId, read, write, remove, list, lastProject, setLastProject, moveOldSchema,
-        readZoom, writeZoom, listBackups, addBackup, removeBackups
+        readView, writeView, listBackups, addBackup, removeBackups
     };
 })(self);
