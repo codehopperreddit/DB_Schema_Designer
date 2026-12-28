@@ -1,9 +1,9 @@
 // Runs ImportParser away from the page, so a large file doesn't freeze it.
-// The page passes the address of its own copy of SheetJS as ?xlsx=.
+/* global importScripts */
 importScripts('../vendor/papaparse-5.7.2.min.js', 'import-core.js', 'import-parser.js');
 
 const parser = new ImportParser(() => {
-    if (!self.XLSX) importScripts(new URL(self.location.href).searchParams.get('xlsx'));
+    if (!self.XLSX) importScripts('../vendor/xlsx-0.20.3.full.min.js');
 });
 
 self.onmessage = ({ data: { id, method, argument } }) => {

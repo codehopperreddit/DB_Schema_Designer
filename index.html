@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <!-- Only files from this site may load or run. Inline scripts are blocked. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DB Schema Designer</title>
     <style>
@@ -250,11 +252,6 @@
             justify-content: center;
         }
 
-        .column-form {
-            padding: 15px;
-            border-bottom: 1px solid #eee;
-        }
-
         .form-row {
             margin-bottom: 10px;
         }
@@ -317,13 +314,6 @@
             display: flex;
             align-items: center;
             gap: 5px;
-        }
-
-        .form-actions {
-            display: flex;
-            justify-content: flex-end;
-            gap: 10px;
-            margin-top: 15px;
         }
 
         .relationship-line {
@@ -550,27 +540,9 @@
         .color-6 { background-color: #1abc9c; }
         .color-7 { background-color: #34495e; }
         .color-8 { background-color: #e67e22; }
-
-        /* Tooltip */
-        .tooltip {
-            position: absolute;
-            background-color: #333;
-            color: white;
-            padding: 5px 10px;
-            border-radius: 4px;
-            font-size: 0.8rem;
-            z-index: 1500;
-            pointer-events: none;
-            opacity: 0;
-            transition: opacity 0.2s;
-            max-width: 200px;
-        }
-
-        .tooltip.visible {
-            opacity: 1;
-        }
     </style>
     <link rel="stylesheet" href="css/import.css">
+    <link rel="stylesheet" href="css/projects.css">
 </head>
 <body>
     <div class="toolbar">
@@ -585,6 +557,15 @@
     </div>
 
     <div class="sidebar">
+        <div class="project-bar">
+            <input type="text" id="project-name" aria-label="Project name" title="Rename project">
+            <div class="save-status" id="save-status" role="status"></div>
+            <div class="project-bar-actions">
+                <button class="btn" id="projects-btn">Projects</button>
+                <button class="btn" id="backups-btn">Backups</button>
+                <button class="btn" id="share-btn">Share</button>
+            </div>
+        </div>
         <ul id="table-list" class="table-list">
             <!-- Tables will be listed here -->
         </ul>
@@ -601,6 +582,8 @@
         <div class="zoom-level" id="zoom-level">100%</div>
         <div class="zoom-control" id="zoom-in">+</div>
     </div>
+
+    <div id="notices" role="status"></div>
 
     <!-- Modal for creating/editing tables -->
     <div class="modal-backdrop" id="table-modal" style="display: none;">
@@ -845,8 +828,12 @@
             </div>
             <div class="modal-body">
                 <div class="form-row">
-                    <label for="import-data">Paste JSON Schema</label>
-                    <textarea id="import-data" style="width: 100%; height: 300px; font-family: monospace; padding: 10px;"></textarea>
+                    <label for="import-schema-file">Choose or drop a JSON file</label>
+                    <input type="file" id="import-schema-file" accept=".json,application/json">
+                </div>
+                <div class="form-row">
+                    <label for="import-data">Or paste JSON</label>
+                    <textarea id="import-data" style="width: 100%; height: 200px; font-family: monospace; padding: 10px;"></textarea>
                 </div>
             </div>
             <div class="modal-footer">
@@ -858,11 +845,14 @@
 
     <!-- Script -->
     <script src="vendor/papaparse-5.7.2.min.js"></script>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="vendor/xlsx-0.20.3.full.min.js"></script>
     <script src="js/schema.js"></script>
     <script src="js/import-core.js"></script>
     <script src="js/import-parser.js"></script>
     <script src="js/import-dialog.js"></script>
+    <script src="js/project-file.js"></script>
+    <script src="js/project-store.js"></script>
+    <script src="js/projects.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

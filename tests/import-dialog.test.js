@@ -1,22 +1,21 @@
-// Imports files through the real page in Chromium, and runs the exported rows on real databases
+// Imports files through the real page in a browser (Chromium, or the one named in BROWSER), and runs the exported rows on real databases
 // when POSTGRES_URL or MYSQL_URL is set.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 const XLSX = require('@e965/xlsx');
 
 const ROOT = path.join(__dirname, '..');
 const CONTENT_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
-const XLSX_COPY = require.resolve('@e965/xlsx/dist/xlsx.full.min.js');
 
 let server, browser, page, dialogs, errors;
 
 test.before(async () => {
     server = http.createServer((req, res) => {
-        const file = path.join(ROOT, req.url === '/' ? 'index.html' : req.url.split('?')[0]);
+        const file = path.join(ROOT, req.url === '/' ? 'index.html' : req.url);
         if (!fs.existsSync(file)) {
             res.writeHead(404).end();
             return;
@@ -25,7 +24,7 @@ test.before(async () => {
         res.end(fs.readFileSync(file));
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    browser = await chromium.launch();
+    browser = await playwright[process.env.BROWSER || 'chromium'].launch();
 });
 
 test.after(async () => {
@@ -43,10 +42,7 @@ async function openPage({ url = `http://127.0.0.1:${server.address().port}/`, lo
         dialogs.push(dialog.message());
         dialog.accept();
     });
-    if (blockExcel || !process.env.CI) {
-        await context.route('https://cdn.sheetjs.com/**', route =>
-            blockExcel ? route.abort() : route.fulfill({ path: XLSX_COPY }));
-    }
+    if (blockExcel) await context.route('**/vendor/xlsx-*', route => route.abort());
     await page.goto(url);
     await page.click('#import-file-btn');
 }

@@ -1,6 +1,6 @@
 // The "Import CSV/Excel" dialog: turns one or more files into tables, suggests relationships
 // between them, and keeps their rows for the SQL export.
-const ImportDialog = (function () {
+(function (root) {
     // Rows are held in memory and written into the export box, so there is a limit
     const MAX_KEPT_ROWS = 50000;
     const MAX_VISIBLE_RELATIONSHIPS = 100;
@@ -21,10 +21,9 @@ const ImportDialog = (function () {
     // Starts a worker, or returns null where the browser doesn't allow it (pages opened from disk)
     function startWorker() {
         return new Promise(resolve => {
-            const xlsx = document.querySelector('script[src*="xlsx"]')?.src || '';
             let worker;
             try {
-                worker = new Worker(`js/import-worker.js?xlsx=${encodeURIComponent(xlsx)}`);
+                worker = new Worker('js/import-worker.js');
             } catch {
                 resolve(null);
                 return;
@@ -655,5 +654,5 @@ const ImportDialog = (function () {
         });
     }
 
-    return { init, open, dismiss, updateRowsOption, insertStatements };
-})();
+    root.ImportDialog = { init, open, dismiss, updateRowsOption, insertStatements };
+})(window);

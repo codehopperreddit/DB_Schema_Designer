@@ -7,6 +7,8 @@
         root.Schema = factory();
     }
 })(typeof self !== 'undefined' ? self : this, function () {
+    // Increase this when files gain something older versions of the app can't read
+    const FORMAT_VERSION = 1;
     const DEFAULT_COLOR = '#3498db';
     const DEFAULT_VARCHAR_LENGTH = 255;
     // The most characters MySQL can store in a utf8mb4 varchar
@@ -66,9 +68,14 @@
         return result;
     }
 
+    // Settings in a file that this version doesn't know, so would be lost
+    function ignoredSettings(original, result) {
+        return Object.keys(original).filter(key => original[key] && !(key in result));
+    }
+
     // Check a parsed schema file and return a clean copy, without touching the original.
-    // Throws if the file can't be used. Foreign keys that point at something missing are
-    // left out and described in `warnings`.
+    // Throws if the file can't be used. Foreign keys that point at something missing and
+    // settings this version doesn't know are left out and described in `warnings`.
     function normalizeSchema(schema) {
         if (!isObject(schema) || !isObject(schema.tables)) {
             throw new Error('Invalid schema format.');
@@ -77,6 +84,13 @@
         const tables = {};
         const relationships = [];
         const warnings = [];
+        if (schema.formatVersion > FORMAT_VERSION) {
+            warnings.push('This file was made by a newer version of the designer, so parts of it may be missing.');
+        }
+        const warnIgnored = (name, original, result) => {
+            const ignored = ignoredSettings(original, result);
+            if (ignored.length > 0) warnings.push(`${name} has settings that were left out: ${ignored.join(', ')}.`);
+        };
         const newIds = new Map();
         const sources = [];
 
@@ -96,6 +110,7 @@
                 if (hasColumn(columns, normalized.name)) {
                     throw new Error(`Table "${table.name}" has two columns named "${normalized.name}".`);
                 }
+                warnIgnored(`${table.name}.${normalized.name}`, column, { ...normalized, length: true });
                 columns.push(normalized);
             });
 
@@ -111,6 +126,7 @@
             };
             // Links the table to the rows it was imported with
             if (typeof table.importId === 'string') tables[id].importId = table.importId;
+            warnIgnored(table.name, table, tables[id]);
         });
 
         const findColumn = (tableId, name) =>
@@ -216,6 +232,7 @@
     }
 
     return {
+        FORMAT_VERSION,
         DEFAULT_VARCHAR_LENGTH,
         MAX_VARCHAR_LENGTH,
         isValidLength,

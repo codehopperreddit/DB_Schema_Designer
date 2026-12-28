@@ -100,9 +100,9 @@
             workbook = root.XLSX.read(bytes, { type: 'array', dense: true, cellNF: true, cellText: false, cellFormula: false, cellHTML: false });
         } catch (error) {
             if (/password|encrypt/i.test(error.message)) {
-                throw new Error('This workbook is protected with a password. Remove the password in Excel and try again.');
+                throw new Error('This workbook is protected with a password. Remove the password in Excel and try again.', { cause: error });
             }
-            throw new Error('This file could not be read as an Excel workbook. It may be damaged.');
+            throw new Error('This file could not be read as an Excel workbook. It may be damaged.', { cause: error });
         }
         const date1904 = Boolean(workbook.Workbook?.WBProps?.date1904);
         const sheets = workbook.SheetNames.map((name, index) => {
@@ -144,7 +144,7 @@
                 try {
                     this.loadExcel();
                 } catch {
-                    throw new Error('Excel support could not be loaded. Check your connection, or save the sheet as CSV and import that.');
+                    throw new Error('Excel support could not be loaded. Check your connection and reload the page, or save the sheet as CSV.');
                 }
             }
             this.file = this.format === 'excel' ? readExcel(this.bytes) : readCsv(this.bytes, encoding);
