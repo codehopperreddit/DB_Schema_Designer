@@ -505,6 +505,7 @@
             selected = problem.entry;
             render();
             UI.fieldError(byId(problem.fieldId), problem.message);
+            byId(`${problem.fieldId}-error`).scrollIntoView({ block: 'center' });
             return;
         }
 
