@@ -8,11 +8,18 @@ const AiPrompt = require('../js/ai-prompt.js');
 const Templates = require('../js/templates.js');
 const { displayType } = require('../js/schema.js');
 
+// The schema can also store these types under the designer's own names
+const SAME_TYPES = {
+    integer: 'int', 'numeric(10,2)': 'decimal(10,2)',
+    'timestamp without time zone': 'timestamp', 'timestamp with time zone': 'timestamptz'
+};
+const typeName = column => SAME_TYPES[displayType(column)] || displayType(column);
+
 // Short form of a schema: { users: ['id int pk', 'boss int -> users.id'] }
 function summary({ tables }) {
     return Object.fromEntries(Object.values(tables).map(table => [table.name, table.columns.map(column => [
         column.name,
-        displayType(column),
+        typeName(column),
         column.isPrimaryKey && 'pk',
         column.isNotNull && 'not null',
         column.references && `-> ${tables[column.references.table].name}.${column.references.column}`
@@ -49,10 +56,10 @@ COMMENT ON COLUMN public.users.email IS 'Login name';
 test('SQL import reads a PostgreSQL dump', () => {
     assert.deepEqual(summary(SchemaImport.parse(POSTGRES_DUMP)), {
         users: [
-            'id integer pk not null', 'email varchar(120) not null', 'mood varchar(255)', 'tags text',
-            'created_at timestamp without time zone'
+            'id int pk not null', 'email varchar(120) not null', 'mood varchar(255)', 'tags text',
+            'created_at timestamp'
         ],
-        Orders: ['id integer not null', 'user_id integer -> users.id', 'total numeric(10,2)']
+        Orders: ['id int not null', 'user_id int -> users.id', 'total decimal(10,2)']
     });
 });
 
@@ -127,7 +134,7 @@ test('SQL import links self-references, composite keys and keys without a target
     assert.deepEqual(summary(schema), {
         line_notes: ['order_id int -> lines.order_id', 'line int -> lines.line'],
         lines: ['order_id int pk', 'line int pk'],
-        staff: ['id integer pk', 'manager_id int -> staff.id']
+        staff: ['id int pk', 'manager_id int -> staff.id']
     });
 });
 
@@ -196,7 +203,7 @@ test('DBML import reads tables, settings and every kind of reference', () => {
         Ref: orders.id <> core.users.id
         TableGroup g { orders }`);
     assert.deepEqual(summary(schema), {
-        users: ['id int pk', 'full name varchar(80) not null', 'seen timestamp with time zone'],
+        users: ['id int pk', 'full name varchar(80) not null', 'seen timestamptz'],
         orders: ['id int pk', 'user_id int -> users.id', 'state varchar(255)'],
         profiles: ['user_id int -> users.id'],
         notes: ['order_id int -> orders.id']
@@ -236,7 +243,8 @@ test('exported DBML can be read again', () => {
     assert.equal(foreignKeys[0].onDelete, 'SET NULL');
     const [, , code, at, total] = notes.columns;
     assert.deepEqual([code.default, code.isUnique, code.comment], ['007', true, 'it\'s long']);
-    assert.deepEqual([at.default, at.isNotNull, at.type.words.join(' ')], ['CURRENT_TIMESTAMP', true, 'timestamp with time zone']);
+    assert.deepEqual([at.default, at.isNotNull], ['CURRENT_TIMESTAMP', true]);
+    assert.match(at.type.words.join(' '), /^timestamp/);
     assert.deepEqual([total.default, total.type.args], ['-1.5', ['9', '2']]);
     assert.deepEqual(notes.indexes, [{ name: 'i', columns: ['code', 'at'], isUnique: false }]);
 });

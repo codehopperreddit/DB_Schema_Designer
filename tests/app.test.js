@@ -313,16 +313,43 @@ test('Ctrl+Z in a text box does not undo the schema', async () => {
 });
 
 test('SQL and DBML can be imported, and exported as DBML', async () => {
+    const replace = () => page.locator('.project-dialog').getByRole('button', { name: 'Replace' }).click();
     await importJson('CREATE TABLE users (id int PRIMARY KEY); CREATE TABLE orders (user_id int REFERENCES users);');
     assert.deepEqual(dialogs, []);
     assert.equal(await page.locator('.relationship-line').count(), 1);
     const dbml = await exportAs('dbml');
     assert.match(dbml, /Ref: orders\.user_id > users\.id/);
     await importJson(dbml);
+    await replace();
+    await page.waitForSelector('#import-modal', { state: 'hidden' });
     assert.equal(await exportAs('dbml'), dbml);
 
     await importJson('CREATE TABLE a (id int CHECK (id > 0));');
+    await replace();
+    await page.waitForSelector('#import-modal', { state: 'hidden' });
     assert.match(dialogs.at(-1), /CHECK rule/);
+
+    await page.click('#undo-btn');
+    assert.equal(await exportAs('dbml'), dbml);
+});
+
+test('a SQL file can be chosen', async () => {
+    await page.click('#import-btn');
+    await page.setInputFiles('#import-schema-file', {
+        name: 'shop.sql', mimeType: 'application/sql', buffer: Buffer.from('\uFEFFCREATE TABLE shops (id int);')
+    });
+    await page.waitForFunction(() => document.getElementById('import-data').value !== '');
+    await page.click('#import-modal-import');
+    assert.deepEqual(await columnNames('table_1'), ['id']);
+});
+
+test('undo stays within one project', async () => {
+    await addTable('users');
+    await page.click('#projects-btn');
+    await page.locator('.project-dialog').getByRole('button', { name: 'New Project' }).click();
+    assert.equal(await page.isDisabled('#undo-btn'), true);
+    await page.keyboard.press('Control+z');
+    assert.equal(await page.locator('.table-card').count(), 0);
 });
 
 test('a template fills the canvas and asks before replacing tables', async () => {
@@ -337,7 +364,10 @@ test('a template fills the canvas and asks before replacing tables', async () =>
 });
 
 test('the AI prompt is copied with the tables on the canvas', async () => {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    // Reading the clipboard needs a permission that only Chromium has, so catch the text instead
+    await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } });
+    });
     await addTable('users');
     await page.click('#import-btn');
     await page.click('#ai-copy-prompt');
@@ -345,6 +375,6 @@ test('the AI prompt is copied with the tables on the canvas', async () => {
     await page.fill('#ai-description', 'add orders');
     await page.click('#ai-copy-prompt');
     await page.waitForFunction(() => /Copied/.test(document.getElementById('ai-copy-prompt').textContent));
-    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    const prompt = await page.evaluate(() => window.copied);
     assert.match(prompt, /add orders[\s\S]*CREATE TABLE "users"/);
 });

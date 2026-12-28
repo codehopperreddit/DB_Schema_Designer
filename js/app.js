@@ -120,7 +120,10 @@ document.addEventListener('DOMContentLoaded', function() {
             const projects = Projects.create({
                 getSchema: () => ({ tables: app.tables, relationships: app.relationships }),
                 parseImport: text => SchemaImport.parseFile(text, app.tables),
-                loadSchema,
+                loadSchema: schema => {
+                    loadSchema(schema);
+                    recordHistory();
+                },
                 showSchema: schema => {
                     loadSchema(schema);
                     resetHistory();
@@ -1373,6 +1376,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     !confirm(`Replace the tables on the canvas with "${template.name}"? You can undo this.`)) {
                     return;
                 }
+                projects.backUpCanvas('Before template');
                 loadSchema(SchemaImport.parse(template.dbml));
                 saveToBrowser();
                 templatesModal.style.display = 'none';
