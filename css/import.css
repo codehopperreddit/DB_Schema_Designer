@@ -20,7 +20,7 @@
 
 .import-hint,
 .import-detail {
-    color: #666;
+    color: var(--muted-color);
     font-size: 0.85rem;
 }
 
@@ -65,25 +65,27 @@
     border: 1px solid transparent;
     border-radius: 4px;
     background: none;
+    color: inherit;
     font-size: 0.95rem;
     font-weight: 500;
     text-align: left;
 }
 
 button.import-table-name {
-    border-color: #ddd;
+    border-color: var(--field-border);
     cursor: pointer;
 }
 
 button.import-table-name[aria-pressed="true"] {
     border-color: var(--primary-color);
+    background-color: var(--selected-color);
     box-shadow: inset 3px 0 var(--primary-color);
 }
 
 .import-remove {
     border: none;
     background: none;
-    color: #666;
+    color: var(--muted-color);
     font-size: 1.2rem;
     cursor: pointer;
 }
@@ -91,15 +93,14 @@ button.import-table-name[aria-pressed="true"] {
 .import-warnings li {
     margin-bottom: 6px;
     padding: 8px 10px;
-    border-left: 3px solid var(--warning-color);
-    background-color: #fef5e7;
-    color: #333;
+    border-left: 3px solid var(--key-color);
+    background-color: var(--surface-hover);
     font-size: 0.9rem;
 }
 
 .import-failed .import-detail,
 .import-error {
-    color: #c0392b;
+    color: var(--danger-color);
 }
 
 .import-error {
@@ -140,4 +141,15 @@ button.import-table-name[aria-pressed="true"] {
 
 #import-file-modal .column-name-input input {
     width: 100%;
+}
+
+@media (max-width: 900px) {
+    .import-options {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    #import-file-modal .column-type-select {
+        flex-wrap: wrap;
+    }
 }

@@ -11,7 +11,7 @@ const XLSX = require('@e965/xlsx');
 const ROOT = path.join(__dirname, '..');
 const CONTENT_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
-let server, browser, page, dialogs, errors;
+let server, browser, page, errors;
 
 test.before(async () => {
     server = http.createServer((req, res) => {
@@ -35,13 +35,8 @@ test.after(async () => {
 async function openPage({ url = `http://127.0.0.1:${server.address().port}/`, locale = 'en-GB', blockExcel = false } = {}) {
     const context = await browser.newContext({ viewport: { width: 1300, height: 800 }, locale, timezoneId: 'America/New_York' });
     page = await context.newPage();
-    dialogs = [];
     errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    page.on('dialog', dialog => {
-        dialogs.push(dialog.message());
-        dialog.accept();
-    });
     if (blockExcel) await context.route('**/vendor/xlsx-*', route => route.abort());
     await page.goto(url);
     await page.click('#import-file-btn');
@@ -76,7 +71,7 @@ async function create() {
     await page.click('#import-file-modal-create');
     await page.waitForSelector('#import-file-modal', { state: 'hidden' });
 }
-const tableNames = () => page.locator('#canvas .table-card-header span').allTextContents();
+const tableNames = () => page.locator('#canvas .table-card-header > span').allTextContents();
 
 async function exportAs(format, { rows = false } = {}) {
     await page.click('#export-btn');
@@ -211,28 +206,29 @@ test('names are checked before anything is created', async () => {
 
     const attempt = async () => {
         await page.click('#import-file-modal-create');
-        return page.textContent('#import-error');
+        return page.textContent('#import-file-modal .field-error');
     };
     await page.fill('#table-name-from-file', 'A');
     assert.match(await attempt(), /already a table named "A"/);
     await page.fill('#table-name-from-file', 'b');
     await page.fill('#column-name-1', 'X');
-    assert.match(await attempt(), /Two columns in "b"/);
+    assert.match(await attempt(), /Two columns are named "X"/);
     await page.uncheck('#import-all-columns');
     assert.match(await attempt(), /at least one column/);
     assert.deepEqual(await tableNames(), ['a']);
 });
 
-test('Escape asks before edits are lost', async () => {
+test('Escape asks before work is lost', async () => {
     await choose({ 'a.csv': 'x,y\n1,2\n' });
-    await page.fill('#table-name-from-file', 'edited');
     await page.keyboard.press('Escape');
-    assert.match(dialogs[0], /changes to these tables will be lost/);
+    assert.equal(await page.isVisible('#import-file-modal'), true);
+    await page.keyboard.press('Escape');
     assert.equal(await page.isVisible('#import-file-modal'), false);
 
     await page.click('#import-file-btn');
+    assert.equal(await page.locator('#import-tables li').count(), 0);
     await page.keyboard.press('Escape');
-    assert.equal(dialogs.length, 1);
+    assert.equal(await page.isVisible('#import-file-modal'), false);
 });
 
 test('copied cells can be pasted', async () => {

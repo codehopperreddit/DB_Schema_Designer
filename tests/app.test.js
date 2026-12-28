@@ -85,6 +85,9 @@ async function exportAs(format) {
     return output;
 }
 
+// The message shown under a field
+const fieldError = id => page.locator(`#${id}-error`).textContent();
+
 const columnNames = tableId => page.locator(`#${tableId} .column-name`).allTextContents();
 
 test('relationships are drawn as thin lines that meet the tables at any zoom', async () => {
@@ -160,7 +163,7 @@ test('varchar columns have an editable length', async () => {
     await page.selectOption('#column-type', 'varchar');
     await page.fill('#column-length', '0');
     await page.click('#column-modal-save');
-    assert.match(dialogs[0], /length/);
+    assert.match(await fieldError('column-length'), /length/);
     await page.fill('#column-length', '120');
     await page.click('#column-modal-save');
     assert.match(await exportAs('sqlMysql'), /`email` varchar\(120\)/);
@@ -170,7 +173,7 @@ test('a table can\'t have two columns with the same name', async () => {
     await addTable('users');
     await addColumn('table_1', 'id');
     await addColumn('table_1', 'ID');
-    assert.match(dialogs[0], /already has a column/);
+    assert.match(await fieldError('column-name'), /already has a column/);
     assert.deepEqual(await columnNames('table_1'), ['id']);
 });
 
@@ -191,7 +194,7 @@ test('a bad import leaves the canvas alone', async () => {
     await addTable('users');
     for (const bad of ['not json', '{"tables":{"x":null}}']) {
         await importJson(bad);
-        assert.match(dialogs.at(-1), /Error importing schema/);
+        assert.match(await fieldError('import-data'), /could not be imported/);
         await page.click('#import-modal-cancel');
     }
     assert.equal(await page.locator('.table-card').count(), 1);

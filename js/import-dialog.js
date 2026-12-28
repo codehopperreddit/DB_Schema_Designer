@@ -86,7 +86,6 @@
     let relationships = [];
     // Relationships the person ticked or unticked, by source column
     let choices = new Map();
-    let isEdited = false;
     let nextEntryId = 1;
     // The files being read now. Replaced when reading stops, so late results are ignored.
     let queue = { files: [], isStopped: true };
@@ -94,7 +93,7 @@
     // Rows of imported tables by importId, until the page is closed
     const keptRows = new Map();
 
-    const isOpen = () => byId('import-file-modal').style.display !== 'none';
+    const isOpen = () => byId('import-file-modal').open;
     const included = () => entries.filter(entry => entry.columns && entry.include);
 
     function reset() {
@@ -106,7 +105,6 @@
         selected = null;
         relationships = [];
         choices = new Map();
-        isEdited = false;
         byId('import-file').value = '';
         showError('');
         showProgress('');
@@ -115,20 +113,10 @@
     function open() {
         reset();
         render();
-        byId('import-file-modal').style.display = 'flex';
+        UI.openDialog(byId('import-file-modal'));
     }
 
-    function close() {
-        byId('import-file-modal').style.display = 'none';
-        reset();
-    }
-
-    // Close from the keyboard, which is easy to do by accident
-    function dismiss() {
-        if (!isOpen()) return;
-        if (isEdited && !confirm('Close the import? Your changes to these tables will be lost.')) return;
-        close();
-    }
+    const close = () => UI.closeDialog(byId('import-file-modal'));
 
     function showError(message) {
         byId('import-error').textContent = message;
@@ -327,7 +315,7 @@
         const count = included().length;
         const isBusy = !queue.isStopped || entries.some(entry => entry.request);
         button.disabled = count === 0 || isBusy;
-        button.textContent = count > 1 ? `Create ${count} Tables` : 'Create Table';
+        button.textContent = count > 1 ? `Create ${count} tables` : 'Create table';
     }
 
     function renderEntries() {
@@ -390,7 +378,7 @@
 
         byId('table-name-from-file').value = selected.name;
         colorOptions().forEach(option => {
-            option.classList.toggle('selected', option.dataset.color === selected.color);
+            option.checked = option.value === selected.color;
         });
 
         const { columns, preview } = selected;
@@ -470,8 +458,8 @@
                 element('div', { className: 'column-name-input' }, name),
                 element('div', { className: 'column-type-select' }, type, length, dateOrder),
                 element('div', { className: 'column-options' },
-                    check('primary-key', 'PK', 'isPrimaryKey'),
-                    check('not-null', 'Not Null', 'isNotNull')),
+                    check('primary-key', 'Primary key', 'isPrimaryKey'),
+                    check('not-null', 'Required', 'isNotNull')),
                 element('div', { className: 'import-detail' }, details.join(' · ')));
         }));
     }
@@ -480,29 +468,31 @@
 
     // ---- Creating tables ----
 
-    // The first problem that has to be fixed, as { entry, message }
+    // The first problem that has to be fixed, as { entry, fieldId, message }
     function findProblem() {
         for (const entry of included()) {
-            const problem = message => ({ entry, message });
+            const problem = (fieldId, message) => ({ entry, fieldId, message });
             const name = entry.name.trim();
-            if (!name) return problem(`Enter a name for the table from ${entry.fileName}.`);
+            if (!name) return problem('table-name-from-file', 'Enter a table name.');
             const others = [...host.getTables(), ...included().filter(other => other !== entry)];
             if (others.some(table => table.name.trim().toLowerCase() === name.toLowerCase())) {
-                return problem(`There is already a table named "${name}". Choose another name.`);
+                return problem('table-name-from-file', `There is already a table named "${name}".`);
             }
 
-            const columns = entry.columns.filter(column => column.include);
-            if (columns.length === 0) return problem(`Include at least one column in "${name}".`);
+            if (!entry.columns.some(column => column.include)) {
+                return problem('import-all-columns', 'Include at least one column.');
+            }
             const names = new Set();
-            for (const column of columns) {
+            for (const [index, column] of entry.columns.entries()) {
+                if (!column.include) continue;
                 const columnName = column.name.trim();
-                if (!columnName) return problem(`Enter a name for every included column in "${name}".`);
+                if (!columnName) return problem(`column-name-${index}`, 'Enter a name, or untick Include.');
                 if (names.has(columnName.toLowerCase())) {
-                    return problem(`Two columns in "${name}" are named "${columnName}". Rename one of them.`);
+                    return problem(`column-name-${index}`, `Two columns are named "${columnName}". Rename one of them.`);
                 }
                 names.add(columnName.toLowerCase());
                 if (column.type === 'varchar' && !Schema.isValidLength(column.length)) {
-                    return problem(`The length of "${columnName}" must be between 1 and ${Schema.MAX_VARCHAR_LENGTH}.`);
+                    return problem(`column-length-${index}`, `Enter a length from 1 to ${Schema.MAX_VARCHAR_LENGTH}.`);
                 }
             }
         }
@@ -514,7 +504,7 @@
         if (problem) {
             selected = problem.entry;
             render();
-            showError(problem.message);
+            UI.fieldError(byId(problem.fieldId), problem.message);
             return;
         }
 
@@ -573,6 +563,7 @@
         });
 
         close();
+        reset();
         host.addTables(tables, links);
     }
 
@@ -610,9 +601,8 @@
         byId('import-file-modal-cancel').addEventListener('click', close);
         byId('import-file-modal-create').addEventListener('click', createTables);
 
-        modal.addEventListener('input', event => {
-            if (event.target !== input) isEdited = true;
-        });
+        // However it was closed, stop the workers and forget the files
+        modal.addEventListener('close', () => { if (!isOpen()) reset(); });
         modal.addEventListener('dragover', event => {
             event.preventDefault();
             modal.classList.add('is-dropping');
@@ -646,13 +636,9 @@
             updateRelationships();
         });
         colorOptions().forEach(option => {
-            option.addEventListener('click', () => {
-                isEdited = true;
-                selected.color = option.dataset.color;
-                colorOptions().forEach(other => other.classList.toggle('selected', other === option));
-            });
+            option.addEventListener('change', () => { selected.color = option.value; });
         });
     }
 
-    root.ImportDialog = { init, open, dismiss, updateRowsOption, insertStatements };
+    root.ImportDialog = { init, open, updateRowsOption, insertStatements };
 })(window);
