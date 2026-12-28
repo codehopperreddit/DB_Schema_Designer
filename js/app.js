@@ -53,7 +53,6 @@ document.addEventListener('DOMContentLoaded', function() {
             const referencesTable = document.getElementById('references-table');
             const referencesColumn = document.getElementById('references-column');
 
-
             const exportModal = document.getElementById('export-modal');
             const exportModalClose = document.getElementById('export-modal-close');
             const exportModalCloseBtn = document.getElementById('export-modal-close-btn');
