@@ -547,18 +547,6 @@
             margin-top: 10px;
         }
 
-        .color-option {
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            cursor: pointer;
-            border: 2px solid transparent;
-        }
-
-        .color-option:checked {
-            border-color: var(--text-color);
-        }
-
         .color-1 { background-color: #3498db; }
         .color-2 { background-color: #2ecc71; }
         .color-3 { background-color: #e74c3c; }
@@ -640,13 +628,13 @@
                 <button type="button" class="btn" id="welcome-import-schema">Import a saved schema</button>
             </div>
         </section>
-    </main>
 
-    <div class="controls" role="group" aria-label="Zoom">
-        <button type="button" class="zoom-control" id="zoom-out" aria-label="Zoom out">−</button>
-        <div class="zoom-level" id="zoom-level" role="status">100%</div>
-        <button type="button" class="zoom-control" id="zoom-in" aria-label="Zoom in">+</button>
-    </div>
+        <div class="controls" role="group" aria-label="Zoom">
+            <button type="button" class="zoom-control" id="zoom-out" aria-label="Zoom out">−</button>
+            <div class="zoom-level" id="zoom-level" role="status">100%</div>
+            <button type="button" class="zoom-control" id="zoom-in" aria-label="Zoom in">+</button>
+        </div>
+    </main>
 
     <div id="notices" role="status"></div>
 

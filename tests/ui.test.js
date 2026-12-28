@@ -52,7 +52,8 @@ test('a table can be colored, moved and edited with the keyboard', async () => {
     await page.focus('#new-table-btn');
     await page.keyboard.press('Enter');
     await page.keyboard.type('users');
-    await page.keyboard.press('Tab');
+    // Safari's Tab key skips radio buttons by default
+    await page.focus('#table-modal .color-option:checked');
     await page.keyboard.press('ArrowRight');
     await page.focus('#table-modal-save');
     await page.keyboard.press('Enter');
@@ -144,7 +145,7 @@ test('dark mode follows the system until it is switched by hand', async () => {
 });
 
 test('every toolbar button can be reached on a phone', async () => {
-    await open({ schema: SCHEMA, viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+    await open({ schema: SCHEMA, viewport: { width: 390, height: 664 }, hasTouch: true });
     assert.equal(await page.isVisible('#sidebar'), false);
     await page.tap('#sidebar-btn');
     await page.tap('.table-list-name');

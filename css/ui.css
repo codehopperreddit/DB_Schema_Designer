@@ -77,7 +77,7 @@ input[type="text"], input[type="number"], input[type="search"], select, textarea
     outline-offset: -3px;
 }
 
-.color-option {
+.table-colors .color-option {
     appearance: none;
     margin: 0;
     /* A gap between the color and its ring, so the chosen color shows on any background */
@@ -85,6 +85,16 @@ input[type="text"], input[type="number"], input[type="search"], select, textarea
     padding: 2px;
     width: 30px;
     height: 30px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+}
+
+.table-colors .color-option:checked {
+    border-color: var(--text-color);
+}
+
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline-offset: 0;
 }
 
 /* Dialogs: the element covers the screen and dims it, and .modal is the visible box */
@@ -255,6 +265,8 @@ button.column-name, .table-list-name {
     width: 10px;
     height: 10px;
     border-radius: 50%;
+    /* Keeps dark colors visible in dark mode */
+    box-shadow: 0 0 0 1px var(--field-border);
 }
 
 .table-list-name {
@@ -381,6 +393,8 @@ button.column-name, .table-list-name {
         visibility: hidden;
         transform: translateX(-100%);
         width: min(300px, 85%);
+        /* Above the zoom buttons */
+        z-index: 960;
     }
 
     .sidebar.open {
@@ -424,6 +438,17 @@ button.column-name, .table-list-name {
 
     .column-name-input {
         flex-basis: 60%;
+    }
+
+    /* Clear of the buttons at the bottom of a dialog */
+    .toast {
+        top: 10px;
+        bottom: auto;
+    }
+
+    #notices {
+        left: 50%;
+        width: calc(100% - 20px);
     }
 
     /* iPhones zoom the page in when a smaller field is focused */

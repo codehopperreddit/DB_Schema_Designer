@@ -280,8 +280,8 @@ test('downloads are named after the project, and Copy says when it failed', asyn
         navigator.clipboard.writeText = () => Promise.reject(new Error('blocked'));
         document.execCommand = () => false;
     });
-    const [dialog] = await Promise.all([page.waitForEvent('dialog'), page.click('#export-copy')]);
-    assert.match(dialog.message(), /blocked/);
+    await page.click('#export-copy');
+    await page.getByText('Copying was blocked').waitFor();
 });
 
 test('the zoom level is still there after a refresh', async () => {
