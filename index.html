@@ -535,6 +535,7 @@
     <link rel="stylesheet" href="css/projects.css">
     <link rel="stylesheet" href="css/start.css">
     <link rel="stylesheet" href="css/ui.css">
+    <link rel="stylesheet" href="css/editing.css">
     <link rel="stylesheet" href="css/import.css">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2334495e'/%3E%3Cpath d='M3 4h10v2H3zM3 7.5h10v1.5H3zM3 10.5h10V12H3z' fill='%23fff'/%3E%3C/svg%3E">
     <script src="js/theme.js"></script>
@@ -785,7 +786,9 @@
                 </div>
             </div>
             <div class="modal-footer">
+                <button class="btn btn-danger" id="column-modal-delete">Delete column</button>
                 <button class="btn" id="column-modal-cancel">Cancel</button>
+                <button class="btn" id="column-modal-save-another">Save and add another</button>
                 <button class="btn btn-success" id="column-modal-save">Add column</button>
             </div>
         </div>
@@ -1024,6 +1027,8 @@
     <script src="js/project-store.js"></script>
     <script src="js/projects.js"></script>
     <script src="js/ui.js"></script>
+    <script src="js/link-rules.js"></script>
+    <script src="js/editing.js"></script>
     <script src="js/column-settings.js"></script>
     <script src="js/export.js"></script>
     <script src="js/import-core.js"></script>

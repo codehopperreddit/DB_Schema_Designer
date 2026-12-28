@@ -10,6 +10,9 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Define columns: Specify column names, data types, and constraints (primary key, foreign key, unique, not null), plus auto-increment, default values and comments
 - Add indexes: Index one or more columns from the table's edit dialog
 - Create relationships: Establish foreign key relationships between tables with visual connections
+- Edit in place: Click a column's name or type to change it, double-click a table's name to rename it, and drag a column by its handle to reorder it
+- Right-click menu: Rename, duplicate or delete a table, column or relationship
+- Foreign key checks: Get a warning when a link points at a column that isn't a key, or when the types differ
 - Drag and position: Arrange your schema visually by dragging tables, or let "Arrange" do it
 - Relationship lines: Each line joins its own columns and shows one or many, required or optional
 - Color coding: Assign different colors to tables for better organization
@@ -52,8 +55,20 @@ Projects and backups stay in one browser on one device. Export a project as JSON
 | Select several tables | Shift-click them, or hold Shift and drag a box |
 | Move without snapping | Hold Alt while dragging |
 | Cancel a drag | Escape |
-| Remove a table or a line | Click it and press Delete |
 | Show only key columns | The arrow in the table's header |
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| N | New table |
+| C | Add a column to the selected table |
+| F2 | Rename the selected table or focused column |
+| Ctrl+Z, Ctrl+Shift+Z | Undo and redo. On a Mac, use Cmd |
+| Ctrl+D or Cmd+D | Duplicate the selected tables or focused column |
+| Alt+Up, Alt+Down | Move the focused column |
+| Delete or Backspace | Delete the selected tables or line, or the focused column |
+| Enter | Save the open table or column dialog |
 
 # Standout Features: 
 
@@ -148,6 +163,9 @@ The app is a static site: open `index.html` or serve the folder. There is no bui
 - `js/column-settings.js` and `js/export.js`: the SQL settings in the dialogs, and the export dialog
 - `js/app.js`: tables, columns and dialogs
 - `js/canvas.js` and `js/layout.js`: lines, dragging, selection, zoom and automatic layout
+- `js/history.js`: undo and redo steps
+- `js/schema-import.js`, `js/sql-parser.js` and `js/dbml.js`: reading SQL and DBML
+- `js/templates.js` and `js/ai-prompt.js`: the templates, and the prompt for AI assistants
 - `js/project*.js`: projects, autosave, backups and share links
 - `vendor/`: PapaParse (MIT) for CSV and SheetJS (Apache-2.0) for Excel
 
