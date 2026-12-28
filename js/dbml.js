@@ -151,6 +151,7 @@
         function defaultValue(token, isNegative) {
             if (token.type === 'expression') {
                 if (/^(now\(\)|current_timestamp(\(\))?)$/i.test(token.text)) return 'CURRENT_TIMESTAMP';
+                if (/^current_(date|time)$/i.test(token.text)) return token.text.toUpperCase();
                 return /^-?[\d.]+$/.test(token.text) ? token.text : undefined;
             }
             if (token.type === 'word' && /^null$/i.test(token.text)) return undefined;

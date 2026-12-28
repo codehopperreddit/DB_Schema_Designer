@@ -295,6 +295,7 @@
             const isExpression = reader.peek().type === 'symbol' && !reader.isSymbol('::');
             if (token.type === 'word' && !isExpression) {
                 if (NOW.test(token.text)) return 'CURRENT_TIMESTAMP';
+                if (/^current_(date|time)$/i.test(token.text)) return token.text.toUpperCase();
                 if (/^nextval$/i.test(token.text)) {
                     column.isAutoIncrement = true;
                     return undefined;
@@ -304,7 +305,8 @@
             }
             // MySQL also allows double quotes around a value
             if (['string', 'number', 'name'].includes(token.type) && !isExpression) {
-                return sign + token.text;
+                // The designer writes an empty text as ''
+                return token.text === '' ? "''" : sign + token.text;
             }
             skip(label);
             return undefined;

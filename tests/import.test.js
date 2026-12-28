@@ -6,20 +6,14 @@ const Dbml = require('../js/dbml.js');
 const SchemaHistory = require('../js/history.js');
 const AiPrompt = require('../js/ai-prompt.js');
 const Templates = require('../js/templates.js');
-const { displayType } = require('../js/schema.js');
-
-// The schema can also store these types under the designer's own names
-const SAME_TYPES = {
-    integer: 'int', 'numeric(10,2)': 'decimal(10,2)',
-    'timestamp without time zone': 'timestamp', 'timestamp with time zone': 'timestamptz'
-};
-const typeName = column => SAME_TYPES[displayType(column)] || displayType(column);
+const { displayType, toSql } = require('../js/schema.js');
+const fullSchema = require('./full-schema.js');
 
 // Short form of a schema: { users: ['id int pk', 'boss int -> users.id'] }
 function summary({ tables }) {
     return Object.fromEntries(Object.values(tables).map(table => [table.name, table.columns.map(column => [
         column.name,
-        typeName(column),
+        displayType(column),
         column.isPrimaryKey && 'pk',
         column.isNotNull && 'not null',
         column.references && `-> ${tables[column.references.table].name}.${column.references.column}`
@@ -100,10 +94,10 @@ test('SQL import reads a MySQL dump', () => {
         ALTER TABLE \`orders\` ADD PRIMARY KEY (\`id\`);`);
     assert.deepEqual(summary(schema), {
         items: [
-            'id int pk not null', 'order int -> orders.id', 'key varchar(50)', 'active boolean not null',
+            'id int unsigned pk not null', 'order int unsigned -> orders.id', 'key varchar(50)', 'active boolean not null',
             'size varchar(255)', 'body text', 'changed datetime'
         ],
-        orders: ['id int pk not null']
+        orders: ['id int unsigned pk not null']
     });
     assert.ok(schema.warnings.some(warning => /items\.size: list of allowed values/.test(warning)));
 });
@@ -249,11 +243,32 @@ test('exported DBML can be read again', () => {
     assert.deepEqual(notes.indexes, [{ name: 'i', columns: ['code', 'at'], isUnique: false }]);
 });
 
+test('every column setting survives an export and import', () => {
+    const settings = ({ tables }) => Object.values(tables).map(table => ({
+        name: table.name,
+        columns: table.columns.map(column => [
+            // PostgreSQL has no datetime, and now() is the same as CURRENT_TIMESTAMP
+            column.name, displayType(column).replace('datetime', 'timestamp'), column.isPrimaryKey, column.isNotNull,
+            Boolean(column.isUnique), Boolean(column.isAutoIncrement), column.comment,
+            column.default && column.default.replace('now()', 'CURRENT_TIMESTAMP')
+        ]),
+        indexes: (table.indexes || []).map(({ columns, isUnique }) => [columns, isUnique]),
+        links: table.columns.filter(column => column.references).map(({ references }) =>
+            [tables[references.table].name, references.column, references.onUpdate])
+    })).sort((a, b) => a.name.localeCompare(b.name));
+
+    const schema = fullSchema();
+    [toSql(schema, 'postgres'), Dbml.fromSchema(schema, displayType)].forEach(text => {
+        const again = SchemaImport.parse(text);
+        assert.deepEqual(again.warnings, []);
+        assert.deepEqual(settings(again), settings(schema));
+    });
+});
+
 test('every template imports completely', () => {
     Templates.forEach(template => {
         const { tables, relationships, warnings } = SchemaImport.parse(template.dbml);
-        // The designer doesn't keep every column setting yet
-        assert.deepEqual(warnings.filter(warning => !/settings that were left out/.test(warning)), [], template.name);
+        assert.deepEqual(warnings, [], template.name);
         assert.ok(Object.keys(tables).length >= 5 && relationships.length >= 4, template.name);
     });
 });

@@ -18,7 +18,7 @@
     const TYPE_ALIASES = {
         tinytext: 'text', mediumtext: 'text', longtext: 'text', ntext: 'text', clob: 'text',
         tinyblob: 'blob', mediumblob: 'blob', longblob: 'blob', image: 'blob', varbinary: 'blob', binary: 'blob',
-        mediumint: 'int', number: 'decimal', bit: 'boolean',
+        number: 'decimal', bit: 'boolean',
         datetime2: 'datetime', smalldatetime: 'datetime', uniqueidentifier: 'uuid'
     };
     const TEXT_WITH_LENGTH = /^(varchar|character varying|nvarchar|varchar2|nvarchar2)$/;
@@ -28,7 +28,6 @@
     function readType({ words, args, isArray }, enums, warn) {
         const isUnsigned = words.some(word => /^unsigned$/i.test(word));
         const name = words.filter(word => !/^(unsigned|signed|zerofill)$/i.test(word)).join(' ').toLowerCase();
-        if (isUnsigned) warn('unsigned was left out');
 
         if (isArray) {
             warn('list type was changed to text');
@@ -57,7 +56,8 @@
         // Other types with a number in brackets only change how values are shown, as in int(11)
         const keepsArgs = /^(decimal|numeric|char|character|nchar)$/.test(type) && args.length > 0 &&
             args.length <= 2 && args.every(arg => /^\d+$/.test(arg));
-        return { type: keepsArgs ? `${type}(${args.join(',')})` : type };
+        const sized = keepsArgs ? `${type}(${args.join(',')})` : type;
+        return { type: isUnsigned ? `${sized} unsigned` : sized };
     }
 
     // Place tables so that foreign keys point from left to right. Tables that are already on
