@@ -7,7 +7,8 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 # Features
 
 - Create and manage tables: Add, edit, and delete database tables
-- Define columns: Specify column names, data types, and constraints (primary key, foreign key, not null)
+- Define columns: Specify column names, data types, and constraints (primary key, foreign key, unique, not null), plus auto-increment, default values and comments
+- Add indexes: Index one or more columns from the table's edit dialog
 - Create relationships: Establish foreign key relationships between tables with visual connections
 - Drag and position: Arrange your schema visually by dragging tables, or let "Arrange" do it
 - Relationship lines: Each line joins its own columns and shows one or many, required or optional
@@ -16,7 +17,8 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Projects: Keep several named schemas and switch between them
 - Backups: Older versions are kept while you edit and before an import or clear, and can be restored
 - Share links: Send a schema as a link. It is packed into the link itself, so nothing is uploaded
-- Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL or MySQL
+- Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL, MySQL or SQLite
+- Schema check: The export dialog lists what the chosen database would reject
 - Pan and zoom: Move around large schemas, fit everything on screen, or jump to a table from the sidebar
 - Dark mode: Follows your system, or switch it at the top right
 - Small screens: The sidebar and toolbar fold away on phones
@@ -54,16 +56,32 @@ Projects and backups stay in one browser on one device. Export a project as JSON
 ## "Import spreadsheet" Button 
  
 ### Intelligent File Processing:
-- Supports both CSV and Excel (.xlsx, .xls) formats
-- Automatically extracts headers to use as column names
-- Shows a preview of your data for verification
+- Reads CSV, TSV and Excel files (.xlsx, .xlsm, .xls, .ods), one or several at a time
+- Choose, drop or paste: cells copied from a spreadsheet work too
+- Every sheet of a workbook can become a table
+- Finds the header row below titles, and lets you change it or the text encoding
+- Shows a preview of your data, and points out damaged rows
+- Large files are read in the background and can be stopped
 
 
 ## Smart Data Type Inference:
 
-- Automatically detects appropriate database types based on the data
-- Identifies ID columns and primary keys
-- Detects numeric, date, boolean, and text data
+- Checks every value in a column, not only the first rows
+- Detects whole numbers, decimals, dates, times, yes/no values, JSON, UUIDs and text
+- Keeps codes such as zip codes and phone numbers as text
+- Identifies primary keys
+
+
+## Suggested Relationships:
+
+- Links columns such as `orders.customer_id` to `customers.id`, between imported files and with tables already on the canvas
+- Compares the values, and only ticks a link when all of them match
+
+
+## Rows in the SQL Export:
+
+- SQL export can include the imported rows as INSERT statements, for files with up to 50,000 rows
+- Rows are kept until you close or refresh the page
 
 
 ## Customizable Column Settings:
@@ -112,6 +130,8 @@ This is the format that "Export" writes and "Import schema" reads:
 }
 ```
 
+A column can also have `isUnique`, `isAutoIncrement`, `default`, `comment`, `length` (varchar and char), and `precision` and `scale` (decimal). `references` can also have `onDelete` and `onUpdate` (`CASCADE`, `SET NULL` or `RESTRICT`) and a constraint `name`. Columns that share a constraint name form one foreign key. A table can have `indexes`, such as `[{ "columns": ["last", "first"], "isUnique": true }]`.
+
 Only `tables`, each table's `name`, and each column's `name` and `type` are required. Exported files also list the foreign keys under `relationships`, which is optional when importing.
 
 # Development
@@ -120,7 +140,10 @@ The app is a static site: open `index.html` or serve the folder. There is no bui
 
 - `index.html`: the page, its styles and its dialogs
 - `js/schema.js`: checking schema files and generating SQL, with no page access
-- `js/app.js`: the canvas, dialogs and file import
+- `js/schema-check.js`: finding what a database would reject
+- `js/column-settings.js` and `js/export.js`: the SQL settings in the dialogs, and the export dialog
+- `js/app.js`: tables, columns and dialogs
+- `js/canvas.js` and `js/layout.js`: lines, dragging, selection, zoom and automatic layout
 - `js/project*.js`: projects, autosave, backups and share links
 - `vendor/`: PapaParse (MIT) for CSV and SheetJS (Apache-2.0) for Excel
 
@@ -137,4 +160,4 @@ npm test
 
 To use another browser, install it with `npx playwright install firefox` and run `BROWSER=firefox npm test`. `webkit`, the engine behind Safari, works the same way.
 
-To also run the exported SQL on real databases, set `POSTGRES_URL` and `MYSQL_URL` to empty test databases.
+The tests also run the exported SQL on SQLite, which comes with Node. To include the other databases, set `POSTGRES_URL` and `MYSQL_URL` to empty test databases.

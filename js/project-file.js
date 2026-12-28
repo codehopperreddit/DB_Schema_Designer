@@ -78,7 +78,7 @@
 
     // For example shop-mysql-2026-12-24.sql
     function fileName(projectName, format, date = new Date()) {
-        const databases = { json: '', sql: 'postgresql', sqlMysql: 'mysql' };
+        const databases = { json: '', sql: 'postgresql', sqlMysql: 'mysql', sqlSqlite: 'sqlite' };
         const slug = projectName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
         const day = [
             date.getFullYear(),

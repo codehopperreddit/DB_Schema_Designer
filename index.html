@@ -531,8 +531,10 @@
         .color-8 { background-color: #e67e22; }
     </style>
     <link rel="stylesheet" href="css/canvas.css">
+    <link rel="stylesheet" href="css/schema-settings.css">
     <link rel="stylesheet" href="css/projects.css">
     <link rel="stylesheet" href="css/ui.css">
+    <link rel="stylesheet" href="css/import.css">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2334495e'/%3E%3Cpath d='M3 4h10v2H3zM3 7.5h10v1.5H3zM3 10.5h10V12H3z' fill='%23fff'/%3E%3C/svg%3E">
     <script src="js/theme.js"></script>
 </head>
@@ -640,6 +642,11 @@
                         <input type="radio" name="table-color" class="color-option color-8" value="#e67e22" aria-label="Orange" title="Orange">
                     </div>
                 </div>
+                <div class="form-row" id="table-indexes" style="display: none;">
+                    <span class="field-label">Indexes</span>
+                    <div id="table-index-list"></div>
+                    <button type="button" class="btn" id="table-index-add">Add index</button>
+                </div>
             </div>
             <div class="modal-footer">
                 <button class="btn" id="table-modal-cancel">Cancel</button>
@@ -664,14 +671,20 @@
                     <label for="column-type">Data type</label>
                     <select id="column-type">
                         <option value="int">int</option>
-                        <option value="varchar">varchar</option>
-                        <option value="text">text</option>
-                        <option value="boolean">boolean</option>
-                        <option value="date">date</option>
-                        <option value="datetime">datetime</option>
+                        <option value="bigint">bigint</option>
+                        <option value="smallint">smallint</option>
+                        <option value="decimal">decimal</option>
                         <option value="float">float</option>
                         <option value="double">double</option>
-                        <option value="decimal">decimal</option>
+                        <option value="boolean">boolean</option>
+                        <option value="varchar">varchar</option>
+                        <option value="char">char</option>
+                        <option value="text">text</option>
+                        <option value="date">date</option>
+                        <option value="datetime">datetime</option>
+                        <option value="timestamptz">timestamptz</option>
+                        <option value="time">time</option>
+                        <option value="uuid">uuid</option>
                         <option value="json">json</option>
                         <option value="blob">blob</option>
                     </select>
@@ -679,6 +692,16 @@
                 <div class="form-row" id="column-length-row" style="display: none;">
                     <label for="column-length">Length</label>
                     <input type="number" id="column-length" min="1" max="16383" value="255">
+                </div>
+                <div class="form-pair" id="column-precision-row" style="display: none;">
+                    <div class="form-row">
+                        <label for="column-precision">Total digits</label>
+                        <input type="number" id="column-precision" min="1" max="65" value="10">
+                    </div>
+                    <div class="form-row">
+                        <label for="column-scale">Digits after the point</label>
+                        <input type="number" id="column-scale" min="0" max="30" value="2">
+                    </div>
                 </div>
                 <div class="form-checks">
                     <div class="form-check">
@@ -690,23 +713,69 @@
                         <label for="column-not-null">Required (not null)</label>
                     </div>
                     <div class="form-check">
+                        <input type="checkbox" id="column-unique">
+                        <label for="column-unique">Unique</label>
+                    </div>
+                    <div class="form-check" id="column-auto-increment-row">
+                        <input type="checkbox" id="column-auto-increment">
+                        <label for="column-auto-increment">Auto-increment</label>
+                    </div>
+                    <div class="form-check">
                         <input type="checkbox" id="column-foreign-key">
                         <label for="column-foreign-key">Foreign key</label>
                     </div>
                 </div>
-                <div id="foreign-key-options" style="display: none; margin-top: 15px;">
-                    <p class="field-hint" id="foreign-key-hint" role="status"></p>
-                    <div class="form-row">
-                        <label for="references-table">Links to table</label>
-                        <select id="references-table">
-                            <!-- Tables will be listed here -->
-                        </select>
+                <div class="form-pair form-row-spaced">
+                    <div class="form-row" id="column-default-row">
+                        <label for="column-default">Default value (optional)</label>
+                        <input type="text" id="column-default" aria-describedby="column-default-hint">
+                        <p class="field-hint" id="column-default-hint"></p>
                     </div>
                     <div class="form-row">
-                        <label for="references-column">Links to column</label>
-                        <select id="references-column">
-                            <!-- Columns will be listed here -->
-                        </select>
+                        <label for="column-comment">Comment (optional)</label>
+                        <input type="text" id="column-comment">
+                    </div>
+                </div>
+                <div id="foreign-key-options" style="display: none; margin-top: 15px;">
+                    <p class="field-hint" id="foreign-key-hint" role="status"></p>
+                    <div class="form-pair">
+                        <div class="form-row">
+                            <label for="references-table">Links to table</label>
+                            <select id="references-table">
+                                <!-- Tables will be listed here -->
+                            </select>
+                        </div>
+                        <div class="form-row">
+                            <label for="references-column">Links to column</label>
+                            <select id="references-column">
+                                <!-- Columns will be listed here -->
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-pair">
+                        <div class="form-row">
+                            <label for="references-on-delete">If the referenced row is deleted</label>
+                            <select id="references-on-delete">
+                                <option value="">Stop the change (default)</option>
+                                <option value="CASCADE">Delete this row too</option>
+                                <option value="SET NULL">Set this column to NULL</option>
+                                <option value="RESTRICT">Stop at once (RESTRICT)</option>
+                            </select>
+                        </div>
+                        <div class="form-row">
+                            <label for="references-on-update">If the referenced key changes</label>
+                            <select id="references-on-update">
+                                <option value="">Stop the change (default)</option>
+                                <option value="CASCADE">Update this row too</option>
+                                <option value="SET NULL">Set this column to NULL</option>
+                                <option value="RESTRICT">Stop at once (RESTRICT)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <label for="references-name">Constraint name (optional)</label>
+                        <input type="text" id="references-name" aria-describedby="references-name-hint">
+                        <p class="field-hint" id="references-name-hint">Give several columns the same name to combine them into one foreign key.</p>
                     </div>
                 </div>
             </div>
@@ -726,27 +795,55 @@
             </div>
             <div class="modal-body">
                 <div class="form-row">
-                    <label for="import-file">Select a CSV or Excel file</label>
+                    <label for="import-file">Select CSV or Excel files</label>
                     <div class="file-input-wrapper">
-                        <input type="file" id="import-file" autofocus accept=".csv,.xlsx,.xls">
-                        <div class="file-input-button">Choose file</div>
+                        <input type="file" id="import-file" autofocus multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls,.ods">
+                        <div class="file-input-button">Choose files</div>
                     </div>
-                    <div class="file-name" id="file-name"></div>
+                    <p class="import-hint">You can also drop files here, or copy cells in a spreadsheet and paste them here.</p>
                 </div>
                 
-                <div id="import-progress" style="display: none;">
-                    <p>Processing file...</p>
+                <div id="import-progress" role="status" style="display: none;">
+                    <p id="import-progress-text"></p>
                     <div class="progress-bar-container">
                         <div class="progress-bar" id="file-progress-bar"></div>
                     </div>
+                    <button type="button" class="btn" id="import-stop">Stop</button>
                 </div>
                 
+                <ul class="import-tables" id="import-tables" aria-label="Tables to create"></ul>
+                
                 <div id="data-preview-container" style="display: none;">
+                    <ul class="import-warnings" id="import-warnings"></ul>
+                    
+                    <div class="import-options">
+                        <div class="form-row">
+                            <label for="import-header-row">Column names come from</label>
+                            <select id="import-header-row"></select>
+                        </div>
+                        <div class="form-row" id="import-encoding-row">
+                            <label for="import-encoding">Text encoding</label>
+                            <select id="import-encoding">
+                                <option value="utf-8">Unicode (UTF-8)</option>
+                                <option value="utf-16le">Unicode (UTF-16)</option>
+                                <option value="windows-1252">Western European</option>
+                                <option value="windows-1250">Central European</option>
+                                <option value="windows-1251">Cyrillic</option>
+                                <option value="windows-1253">Greek</option>
+                                <option value="windows-1254">Turkish</option>
+                                <option value="windows-1255">Hebrew</option>
+                                <option value="windows-1256">Arabic</option>
+                                <option value="shift_jis">Japanese</option>
+                                <option value="gb18030">Simplified Chinese</option>
+                                <option value="big5">Traditional Chinese</option>
+                                <option value="euc-kr">Korean</option>
+                            </select>
+                        </div>
+                    </div>
+                    
                     <h3>Data preview</h3>
                     <div style="overflow-x: auto;" tabindex="0" role="region" aria-label="Data preview">
-                        <table class="data-preview" id="data-preview">
-                            <!-- Data preview will be inserted here -->
-                        </table>
+                        <table class="data-preview" id="data-preview"></table>
                     </div>
                     
                     <div class="form-row">
@@ -769,11 +866,19 @@
                     </div>
                     
                     <h3>Column settings</h3>
-                    <div class="column-settings" id="column-settings">
-                        <!-- Column settings will be inserted here -->
+                    <div class="form-check">
+                        <input type="checkbox" id="import-all-columns">
+                        <label for="import-all-columns">Include all columns</label>
                     </div>
+                    <div class="column-settings" id="column-settings"></div>
+                </div>
+                
+                <div id="import-relationships" style="display: none;">
+                    <h3>Suggested relationships</h3>
+                    <ul class="import-relationships" id="import-relationship-list"></ul>
                 </div>
             </div>
+            <p class="import-error" id="import-error" role="alert"></p>
             <div class="modal-footer">
                 <button class="btn" id="import-file-modal-cancel">Cancel</button>
                 <button class="btn btn-success" id="import-file-modal-create" disabled>Create table</button>
@@ -783,7 +888,7 @@
 
     <!-- Modal for exporting schema -->
     <dialog class="modal-backdrop" id="export-modal" aria-labelledby="export-modal-title">
-        <div class="modal">
+        <div class="modal modal-large">
             <div class="modal-header">
                 <h2 id="export-modal-title">Export</h2>
                 <button class="modal-close" aria-label="Close" id="export-modal-close">&times;</button>
@@ -795,14 +900,48 @@
                         <option value="json">JSON</option>
                         <option value="sql">SQL (PostgreSQL)</option>
                         <option value="sqlMysql">SQL (MySQL)</option>
+                        <option value="sqlSqlite">SQL (SQLite)</option>
                     </select>
                 </div>
+                <div id="export-sql-options">
+                    <div class="form-row">
+                        <label for="export-existing">If a table already exists</label>
+                        <select id="export-existing">
+                            <option value="error">Stop with an error</option>
+                            <option value="skip">Keep it and skip</option>
+                            <option value="drop">Delete it and its data, then create it again</option>
+                        </select>
+                    </div>
+                    <div class="form-checks">
+                        <div class="form-check" id="export-transaction-row">
+                            <input type="checkbox" id="export-transaction" checked>
+                            <label for="export-transaction">Undo everything if a step fails</label>
+                        </div>
+                        <div class="form-check" id="export-index-foreign-keys-row">
+                            <input type="checkbox" id="export-index-foreign-keys">
+                            <label for="export-index-foreign-keys">Index foreign keys</label>
+                        </div>
+                        <div class="form-check">
+                            <input type="checkbox" id="export-plain-names">
+                            <label for="export-plain-names">Only quote names that need it</label>
+                        </div>
+                        <div class="form-check" id="export-rows-option">
+                            <input type="checkbox" id="export-rows">
+                            <label for="export-rows" id="export-rows-label"></label>
+                        </div>
+                    </div>
+                </div>
+                <div class="export-problems" id="export-problems" role="status"></div>
                 <div class="form-row">
                     <label for="export-output">Output</label>
-                    <textarea id="export-output" readonly style="width: 100%; height: 300px; font-family: monospace; padding: 10px;"></textarea>
+                    <div class="export-code">
+                        <pre id="export-highlight" aria-hidden="true"></pre>
+                        <textarea id="export-output" readonly wrap="off" spellcheck="false"></textarea>
+                    </div>
                 </div>
             </div>
             <div class="modal-footer">
+                <span class="export-status" id="export-status" role="status"></span>
                 <button class="btn" id="export-copy">Copy</button>
                 <button class="btn" id="export-download">Download</button>
                 <button class="btn" id="export-modal-close-btn">Close</button>
@@ -837,13 +976,20 @@
     <!-- Script -->
     <script src="vendor/papaparse-5.7.2.min.js"></script>
     <script src="vendor/xlsx-0.20.3.full.min.js"></script>
+    <script src="js/reserved-words.js"></script>
     <script src="js/schema.js"></script>
     <script src="js/layout.js"></script>
     <script src="js/canvas.js"></script>
+    <script src="js/schema-check.js"></script>
     <script src="js/project-file.js"></script>
     <script src="js/project-store.js"></script>
     <script src="js/projects.js"></script>
     <script src="js/ui.js"></script>
+    <script src="js/column-settings.js"></script>
+    <script src="js/export.js"></script>
+    <script src="js/import-core.js"></script>
+    <script src="js/import-parser.js"></script>
+    <script src="js/import-dialog.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

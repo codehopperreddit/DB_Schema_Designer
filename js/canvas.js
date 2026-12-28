@@ -151,7 +151,9 @@
             const sourceTable = app.tables[rel.sourceTable];
             const column = sourceTable.columns.find(item => item.name === rel.sourceColumn) || {};
             const keys = sourceTable.columns.filter(item => item.isPrimaryKey);
-            const isUnique = Boolean(column.isUnique) || (column.isPrimaryKey && keys.length === 1);
+            const isUnique = Boolean(column.isUnique) || (column.isPrimaryKey && keys.length === 1) ||
+                (sourceTable.indexes || []).some(index =>
+                    index.isUnique && index.columns.length === 1 && index.columns[0] === rel.sourceColumn);
             const isOptional = !column.isNotNull && !column.isPrimaryKey;
             const path = Layout.linePath(source, target);
 

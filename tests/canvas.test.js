@@ -268,6 +268,18 @@ test('dragging between columns links them, whichever end is the key', async () =
     assert.equal(await page.isVisible('#column-modal'), false);
 });
 
+test('a linked column takes the whole type of the key, and a unique one is drawn as one to one', async () => {
+    const schemaWithSizes = shop();
+    schemaWithSizes.tables.users.columns[0] = { ...key, type: 'decimal', precision: 12, scale: 0 };
+    schemaWithSizes.tables.notes.indexes = [{ columns: ['user_ref'], isUnique: true }];
+    await load(schemaWithSizes);
+    await linkColumns(['table_3', 1], ['table_1', 0]);
+    const { type, precision, scale, length } = (await schema()).tables.table_3.columns[1];
+    assert.deepEqual([type, precision, scale, length], ['decimal', 12, 0, undefined]);
+    const titles = await page.locator('.relationship-line title').allTextContents();
+    assert.ok(titles.includes('notes.user_ref → users.id (one to one, optional)'), titles.join());
+});
+
 test('dragging empty canvas pans, and Ctrl with the wheel zooms at the pointer', async () => {
     await load(shop());
     await drag({ x: 1200, y: 700 }, { x: 1000, y: 600 });
