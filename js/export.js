@@ -63,7 +63,14 @@
         /(?<number>\b\d+(?:\.\d+)?\b)/
     ].map(token => token.source).join('|'), 'g');
 
+    // Coloring every value of a large export would freeze the page
+    const MAX_COLORED_LENGTH = 200000;
+
     function highlight(code) {
+        if (code.length > MAX_COLORED_LENGTH) {
+            element('export-highlight').textContent = code;
+            return;
+        }
         const parts = [];
         let end = 0;
         for (const match of code.matchAll(TOKENS)) {
@@ -112,7 +119,10 @@
         element('export-transaction-row').style.display = dialect === 'mysql' ? 'none' : '';
         element('export-index-foreign-keys-row').style.display = dialect === 'mysql' ? 'none' : '';
 
-        const output = dialect ? Schema.toSql(app, dialect, options) : JSON.stringify(projects.currentDocument(), null, 2);
+        ImportDialog.updateRowsOption(Boolean(dialect), options.existing);
+        const output = dialect
+            ? Schema.toSql(app, dialect, { ...options, beforeForeignKeys: ImportDialog.insertStatements(dialect) })
+            : JSON.stringify(projects.currentDocument(), null, 2);
         element('export-output').value = output;
         highlight(output);
         showProblems(dialect);
@@ -150,6 +160,8 @@
             savePreferences();
             render();
         }));
+        // Not saved, because the rows are gone after a refresh
+        element('export-rows').addEventListener('change', render);
         element('export-modal-close').addEventListener('click', close);
         element('export-modal-close-btn').addEventListener('click', close);
         element('export-copy').addEventListener('click', copy);

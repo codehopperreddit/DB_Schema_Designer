@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { toSql } = require('../js/schema.js');
+const { toInserts } = require('../js/import-core.js');
 const { check } = require('../js/schema-check.js');
 const sampleSchema = require('./sample-schema.js');
 const fullSchema = require('./full-schema.js');
@@ -102,6 +103,32 @@ for (const [dialect, connect] of Object.entries(databases)) {
 
             await database.query('DELETE FROM users');
             assert.deepEqual(await database.query('SELECT * FROM orders'), []);
+        });
+
+        await t.test('imported rows fit every type, and new rows continue the numbering', async () => {
+            const values = [
+                ['id', 'int', '7', { isPrimaryKey: true, isAutoIncrement: true }],
+                ['small', 'smallint', '-5'], ['big', 'bigint', '9007199254740993'],
+                ['price', 'decimal', '$1,200.50', { precision: 10, scale: 2 }], ['ratio', 'double', '1.5e3'],
+                ['ok', 'boolean', 'yes'], ['code', 'char', 'ab', { length: 2 }], ['note', 'text', 'it\'s \\ here'],
+                ['day', 'date', '31/12/2024'], ['at', 'timestamptz', '2024-01-05 10:30'], ['start', 'time', '09:30'],
+                ['key', 'uuid', '3f2504e0-4f89-11d3-9a0c-0305e82c3301'], ['data', 'json', '{"a":1}'], ['raw', 'blob', 'é']
+            ];
+            const table = {
+                id: 'table_1', name: 'Imported Rows', x: 0, y: 0,
+                columns: values.map(([name, type, , settings], importField) => ({ name, type, ...settings, importField }))
+            };
+            const schema = { tables: { table_1: table }, relationships: [] };
+            const getRows = () => ({ rows: [values.map(([, , text]) => text)], formats: { 8: { dayFirst: true } } });
+            const inserts = toInserts([table], getRows, dialect);
+            assert.doesNotMatch(inserts, /-- Check/);
+            await database.query(toSql(schema, dialect, { transaction: true, plainNames: true, beforeForeignKeys: inserts }));
+
+            const name = dialect === 'mysql' ? '`Imported Rows`' : '"Imported Rows"';
+            await database.query(`INSERT INTO ${name} (note) VALUES ('new')`);
+            const rows = await database.query(`SELECT id, price, note FROM ${name} ORDER BY id`);
+            assert.deepEqual(rows.map(row => [Number(row.id), Number(row.price), row.note]),
+                [[7, 1200.5, 'it\'s \\ here'], [8, 0, 'new']]);
         });
 
         await t.test('the SQL can be run again when existing tables are skipped or dropped', async () => {

@@ -205,6 +205,8 @@
         if (typeof column.comment === 'string' && column.comment.trim()) {
             result.comment = column.comment.trim();
         }
+        // Which column of an imported file this came from
+        if (Number.isInteger(column.importField)) result.importField = column.importField;
         return result;
     }
 
@@ -299,6 +301,8 @@
             if (Array.isArray(table.indexes) && indexes.length < table.indexes.length) {
                 warnings.push(`${table.name} had an index on a column that doesn't exist.`);
             }
+            // Links the table to the rows it was imported with
+            if (typeof table.importId === 'string') tables[id].importId = table.importId;
             // A dropped index has its own warning
             warnIgnored(table.name, table, { ...tables[id], indexes: true });
         });

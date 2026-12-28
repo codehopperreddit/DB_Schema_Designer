@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const playwright = require('playwright');
-const XLSX = require('@e965/xlsx');
 
 const ROOT = path.join(__dirname, '..');
 const CONTENT_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -90,35 +89,6 @@ async function exportAs(format) {
 const fieldError = id => page.locator(`#${id}-error`).textContent();
 
 const columnNames = tableId => page.locator(`#${tableId} .column-name`).allTextContents();
-
-test('CSV import creates a table with the file\'s columns', async () => {
-    await page.click('#import-file-btn');
-    const file = { name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('id,name\n1,Ann\n2,Bob\n') };
-    await page.setInputFiles('#import-file', file);
-    await page.waitForSelector('#data-preview tbody tr');
-    assert.equal(await page.locator('#data-preview tbody tr').count(), 2);
-
-    // Choosing a file again must not repeat its columns
-    await page.setInputFiles('#import-file', { ...file, name: 'again.csv' });
-    await page.waitForFunction(() => document.getElementById('table-name-from-file').value === 'again');
-    await page.waitForSelector('#import-progress', { state: 'hidden' });
-    await page.click('#import-file-modal-create');
-    assert.deepEqual(await columnNames('table_1'), ['id', 'name']);
-});
-
-test('Excel import creates a table with the sheet\'s columns', async () => {
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['id', 'name'], [1, 'Ann']]));
-    await page.click('#import-file-btn');
-    await page.setInputFiles('#import-file', {
-        name: 'people.xlsx',
-        mimeType: 'application/octet-stream',
-        buffer: XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
-    });
-    await page.waitForSelector('#data-preview tbody tr');
-    await page.click('#import-file-modal-create');
-    assert.deepEqual(await columnNames('table_1'), ['id', 'name']);
-});
 
 test('relationships are drawn as thin lines that meet the tables at any zoom', async () => {
     await importJson({

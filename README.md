@@ -43,16 +43,32 @@ Projects and backups stay in one browser on one device. Export a project as JSON
 ## "Import spreadsheet" Button 
  
 ### Intelligent File Processing:
-- Supports both CSV and Excel (.xlsx, .xls) formats
-- Automatically extracts headers to use as column names
-- Shows a preview of your data for verification
+- Reads CSV, TSV and Excel files (.xlsx, .xlsm, .xls, .ods), one or several at a time
+- Choose, drop or paste: cells copied from a spreadsheet work too
+- Every sheet of a workbook can become a table
+- Finds the header row below titles, and lets you change it or the text encoding
+- Shows a preview of your data, and points out damaged rows
+- Large files are read in the background and can be stopped
 
 
 ## Smart Data Type Inference:
 
-- Automatically detects appropriate database types based on the data
-- Identifies ID columns and primary keys
-- Detects numeric, date, boolean, and text data
+- Checks every value in a column, not only the first rows
+- Detects whole numbers, decimals, dates, times, yes/no values, JSON, UUIDs and text
+- Keeps codes such as zip codes and phone numbers as text
+- Identifies primary keys
+
+
+## Suggested Relationships:
+
+- Links columns such as `orders.customer_id` to `customers.id`, between imported files and with tables already on the canvas
+- Compares the values, and only ticks a link when all of them match
+
+
+## Rows in the SQL Export:
+
+- SQL export can include the imported rows as INSERT statements, for files with up to 50,000 rows
+- Rows are kept until you close or refresh the page
 
 
 ## Customizable Column Settings:
