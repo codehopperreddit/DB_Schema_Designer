@@ -2,12 +2,8 @@
 (function (root) {
     const PREFERENCES_KEY = 'db-schema-designer.export';
 
-    const FORMATS = {
-        json: { fileName: 'schema.json' },
-        sql: { fileName: 'schema-postgresql.sql', dialect: 'postgres' },
-        sqlMysql: { fileName: 'schema-mysql.sql', dialect: 'mysql' },
-        sqlSqlite: { fileName: 'schema-sqlite.sql', dialect: 'sqlite' }
-    };
+    // The other format, json, isn't for one database
+    const DIALECTS = { sql: 'postgres', sqlMysql: 'mysql', sqlSqlite: 'sqlite' };
 
     const element = id => document.getElementById(id);
     const fields = {
@@ -19,7 +15,7 @@
     };
 
     let app;
-    let schemaToJson;
+    let projects;
 
     function readPreferences() {
         const values = {};
@@ -108,7 +104,7 @@
 
     function render() {
         const { format, ...options } = readPreferences();
-        const { dialect } = FORMATS[format];
+        const dialect = DIALECTS[format];
         const isEmpty = Object.keys(app.tables).length === 0;
 
         element('export-sql-options').style.display = dialect ? '' : 'none';
@@ -116,7 +112,7 @@
         element('export-transaction-row').style.display = dialect === 'mysql' ? 'none' : '';
         element('export-index-foreign-keys-row').style.display = dialect === 'mysql' ? 'none' : '';
 
-        const output = dialect ? Schema.toSql(app, dialect, options) : schemaToJson();
+        const output = dialect ? Schema.toSql(app, dialect, options) : JSON.stringify(projects.currentDocument(), null, 2);
         element('export-output').value = output;
         highlight(output);
         showProblems(dialect);
@@ -133,34 +129,21 @@
     }
 
     async function copy() {
-        const output = element('export-output');
-        let isCopied;
-        try {
-            await navigator.clipboard.writeText(output.value);
-            isCopied = true;
-        } catch {
-            // Older browsers and pages without HTTPS
-            output.select();
-            isCopied = document.execCommand('copy');
-        }
-        if (!isCopied) output.select();
+        const isCopied = await Projects.copyFrom(element('export-output'));
         element('export-status').textContent = isCopied
             ? 'Copied to clipboard.'
-            : 'Copying failed. The text is selected, so you can copy it with your keyboard.';
+            : 'Copying was blocked. The text is selected, so press Ctrl+C or Cmd+C.';
     }
 
     function download() {
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([element('export-output').value], { type: 'text/plain' }));
-        link.download = FORMATS[element('export-format').value].fileName;
-        link.click();
-        URL.revokeObjectURL(link.href);
+        Projects.download(element('export-output').value,
+            ProjectFile.fileName(projects.name, element('export-format').value));
     }
 
-    // `appState` holds the tables, and `toJson` returns them as JSON
-    function init(appState, toJson) {
+    // `appState` holds the tables, and `projectState` comes from Projects.create
+    function init(appState, projectState) {
         app = appState;
-        schemaToJson = toJson;
+        projects = projectState;
         restorePreferences();
 
         Object.values(fields).forEach(id => element(id).addEventListener('change', () => {
