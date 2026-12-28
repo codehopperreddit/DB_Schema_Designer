@@ -1,0 +1,124 @@
+/* The SQL settings in the column and table dialogs, and the export dialog */
+
+.form-checks {
+    flex-wrap: wrap;
+}
+
+.form-row-spaced {
+    margin-top: 15px;
+}
+
+.form-hint {
+    margin: 3px 0 0;
+    font-size: 0.8rem;
+    color: #666;
+}
+
+.form-pair {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.form-pair > .form-row {
+    flex: 1;
+    min-width: 0;
+}
+
+.table-index {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.table-index select {
+    width: auto;
+    max-width: 100%;
+}
+
+.table-index button {
+    border: none;
+    background: none;
+    color: #b03a2e;
+    cursor: pointer;
+}
+
+.table-index-column {
+    padding: 4px 4px 4px 8px;
+    border-radius: 4px;
+    background-color: #e8f1f8;
+    font-size: 0.85rem;
+}
+
+#export-sql-options {
+    margin-bottom: 15px;
+}
+
+.export-problems:not(:empty) {
+    max-height: 160px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    overflow-y: auto;
+    border-left: 4px solid #c0392b;
+    background-color: #fdf0ee;
+    font-size: 0.85rem;
+}
+
+.export-problems ul {
+    margin: 5px 0 0;
+    padding-left: 18px;
+}
+
+.export-status {
+    flex: 1;
+    align-self: center;
+    font-size: 0.85rem;
+}
+
+/* The text box is see-through and lies exactly on top of the colored code */
+.export-code {
+    position: relative;
+    height: 300px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background-color: white;
+}
+
+.export-code pre,
+.export-code textarea {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 10px;
+    overflow: auto;
+    border: none;
+    font-family: monospace;
+    font-size: 13px;
+    line-height: 1.4;
+    tab-size: 4;
+    white-space: pre;
+}
+
+.export-code pre {
+    color: #333;
+}
+
+.export-code textarea {
+    resize: none;
+    background: transparent;
+    color: transparent;
+}
+
+.export-code textarea::selection {
+    background-color: rgba(52, 152, 219, 0.35);
+}
+
+.code-comment { color: #5f6b6d; }
+.code-text { color: #1e7b45; }
+.code-name { color: #1f5f8b; }
+.code-keyword { color: #8e2f8a; }
+.code-number { color: #a04000; }
