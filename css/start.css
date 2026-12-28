@@ -1,0 +1,31 @@
+/* Templates, and the AI prompt in the import dialog */
+.template-option {
+    display: block;
+    width: 100%;
+    padding: 12px 15px;
+    margin-bottom: 10px;
+    background: none;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.template-option:hover {
+    border-color: var(--primary-color);
+}
+
+.template-option strong {
+    display: block;
+    margin-bottom: 3px;
+}
+
+.ai-prompt {
+    padding-bottom: 15px;
+    margin-bottom: 15px;
+    border-bottom: 1px solid #eee;
+}
+
+.ai-prompt .btn {
+    margin-top: 10px;
+}

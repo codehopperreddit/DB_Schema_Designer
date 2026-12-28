@@ -11,13 +11,20 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Create relationships: Establish foreign key relationships between tables with visual connections
 - Drag and position: Arrange your schema visually by dragging tables
 - Color coding: Assign different colors to tables for better organization
-- Autosave: Your schema is kept in this browser, so a refresh doesn't lose it
+- Autosave: Your work is kept in this browser, so a refresh doesn't lose it
+- Projects: Keep several named schemas and switch between them
+- Backups: Older versions are kept while you edit and before an import or clear, and can be restored
+- Share links: Send a schema as a link. It is packed into the link itself, so nothing is uploaded
 - Undo and redo: Step back and forward through your changes, with Ctrl+Z and Ctrl+Shift+Z
 - Templates: Start from an online shop, a blog or a booking system
 - Export: Save your work as JSON or [DBML](https://dbml.dbdiagram.io/docs), or export SQL for PostgreSQL or MySQL
 - Import: Paste JSON, DBML or SQL. SQL can come from PostgreSQL, MySQL, SQLite or SQL Server, including database dumps
 - AI help: Copy a prompt for any AI assistant and paste its answer back. The page itself sends nothing
 - Zoom controls: Adjust the canvas view for better visibility
+
+# Privacy
+
+Everything runs in your browser. The schemas you draw and the spreadsheets you import are not uploaded anywhere.
 
 # How to Use
 
@@ -26,6 +33,9 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Create relationships by marking columns as foreign keys
 - Arrange your schema by dragging tables around the canvas
 - Export your work using the Export button 
+- Rename the project at the top of the sidebar, and use Projects to start or open another
+
+Projects and backups stay in one browser on one device. Export a project as JSON to keep a copy elsewhere.
 
 # Standout Features: 
 
@@ -57,16 +67,62 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Set a custom table name (defaults to the filename)
 - Choose a color for your new table
 
+# JSON Format
+
+This is the format that "Export Schema" writes and "Import Schema" reads:
+
+```json
+{
+  "tables": {
+    "table_1": {
+      "name": "users",
+      "x": 50,
+      "y": 50,
+      "color": "#3498db",
+      "columns": [
+        { "name": "id", "type": "int", "isPrimaryKey": true, "isNotNull": true }
+      ]
+    },
+    "table_2": {
+      "name": "orders",
+      "x": 400,
+      "y": 50,
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "int",
+          "isForeignKey": true,
+          "references": { "table": "table_1", "column": "id" }
+        }
+      ]
+    }
+  }
+}
+```
+
+Only `tables`, each table's `name`, and each column's `name` and `type` are required. Exported files also list the foreign keys under `relationships`, which is optional when importing.
+
 # Development
 
 The app is a static site: open `index.html` or serve the folder. There is no build step.
+
+- `index.html`: the page, its styles and its dialogs
+- `js/schema.js`: checking schema files and generating SQL, with no page access
+- `js/app.js`: the canvas, dialogs and file import
+- `js/project*.js`: projects, autosave, backups and share links
+- `vendor/`: PapaParse (MIT) for CSV and SheetJS (Apache-2.0) for Excel
+
+The page has a Content-Security-Policy that only allows files from the site itself. Inline scripts and links to other sites' scripts won't run, so put scripts in `js/` and libraries in `vendor/`.
 
 To run the tests (Node.js 22):
 
 ```
 npm install
 npx playwright install chromium
+npm run lint
 npm test
 ```
+
+To use another browser, install it with `npx playwright install firefox` and run `BROWSER=firefox npm test`. `webkit`, the engine behind Safari, works the same way.
 
 To also run the exported SQL on real databases, set `POSTGRES_URL` and `MYSQL_URL` to empty test databases.

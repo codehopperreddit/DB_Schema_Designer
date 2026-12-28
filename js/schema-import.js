@@ -9,11 +9,11 @@
 //   warnings:    [text]
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory(require('./schema.js'), require('./sql-parser.js'), require('./dbml.js'));
+        module.exports = factory(require('./schema.js'), require('./project-file.js'), require('./sql-parser.js'), require('./dbml.js'));
     } else {
-        root.SchemaImport = factory(root.Schema, root.SqlParser, root.Dbml);
+        root.SchemaImport = factory(root.Schema, root.ProjectFile, root.SqlParser, root.Dbml);
     }
-})(typeof self !== 'undefined' ? self : this, function (Schema, SqlParser, Dbml) {
+})(typeof self !== 'undefined' ? self : this, function (Schema, ProjectFile, SqlParser, Dbml) {
     // Types that only one database has, and the closest one in the designer
     const TYPE_ALIASES = {
         tinytext: 'text', mediumtext: 'text', longtext: 'text', ntext: 'text', clob: 'text',
@@ -186,6 +186,10 @@
 
         // Use the names as they are written in the columns
         tables.forEach(table => {
+            if (table.indexes.length === 0) {
+                delete table.indexes;
+                return;
+            }
             table.indexes = table.indexes
                 .map(item => ({ ...item, columns: item.columns.map(name => findColumn(table, name)?.name) }))
                 .filter(item => item.columns.every(Boolean));
@@ -201,7 +205,7 @@
     // Answers from an AI often have text around the code
     function extractCode(text) {
         const blocks = [...text.matchAll(/^[ \t]*```[^\n]*\n([\s\S]*?)^[ \t]*```/gm)].map(match => match[1]);
-        return (blocks.length ? blocks.join('\n') : text).trim();
+        return (blocks.length ? blocks.join('\n') : text.replace(/^\uFEFF/, '')).trim();
     }
 
     // Read a schema in any supported format. `existing` holds the tables on the canvas.
@@ -214,5 +218,11 @@
         throw new Error('This is not a JSON schema, SQL with CREATE TABLE statements, or DBML.');
     }
 
-    return { parse };
+    // The same, with the project name when the text has one. This is what the page uses.
+    function parseFile(text, existing) {
+        const code = extractCode(text);
+        return /^[{[]/.test(code) ? ProjectFile.parse(code) : { name: '', schema: parse(text, existing) };
+    }
+
+    return { parse, parseFile };
 });
