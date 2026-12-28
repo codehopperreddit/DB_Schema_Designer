@@ -10,7 +10,8 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Define columns: Specify column names, data types, and constraints (primary key, foreign key, unique, not null), plus auto-increment, default values and comments
 - Add indexes: Index one or more columns from the table's edit dialog
 - Create relationships: Establish foreign key relationships between tables with visual connections
-- Drag and position: Arrange your schema visually by dragging tables
+- Drag and position: Arrange your schema visually by dragging tables, or let "Arrange" do it
+- Relationship lines: Each line joins its own columns and shows one or many, required or optional
 - Color coding: Assign different colors to tables for better organization
 - Autosave: Your work is kept in this browser, so a refresh doesn't lose it
 - Projects: Keep several named schemas and switch between them
@@ -22,7 +23,7 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Import: Paste JSON, DBML or SQL. SQL can come from PostgreSQL, MySQL, SQLite or SQL Server, including database dumps
 - AI help: Copy a prompt for any AI assistant and paste its answer back. The page itself sends nothing
 - Schema check: The export dialog lists what the chosen database would reject
-- Zoom controls: Adjust the canvas view for better visibility
+- Pan and zoom: Move around large schemas, fit everything on screen, or jump to a table from the sidebar
 - Dark mode: Follows your system, or switch it at the top right
 - Small screens: The sidebar and toolbar fold away on phones
 - Keyboard: Everything can be reached with Tab. Select a table, then move it with the arrow keys, or faster with Shift
@@ -35,12 +36,24 @@ Everything runs in your browser. The schemas you draw and the spreadsheets you i
 
 - Create tables with the "New table" button
 - Add columns using the "Add column" button on each table
-- Create relationships by marking columns as foreign keys
+- Create relationships by dragging the dot at the end of a column onto another column, or by marking a column as a foreign key
 - Arrange your schema by dragging tables around the canvas
 - Export your work using the Export button 
 - Rename the project at the top of the sidebar, and use Projects to start or open another
 
 Projects and backups stay in one browser on one device. Export a project as JSON to keep a copy elsewhere.
+
+## Canvas controls
+
+| Action | How |
+|---|---|
+| Move around | Drag empty canvas, or drag anywhere with the middle mouse button |
+| Zoom | Ctrl or Cmd with the wheel, pinch, or the buttons. Click the percentage for 100% |
+| Select several tables | Shift-click them, or hold Shift and drag a box |
+| Move without snapping | Hold Alt while dragging |
+| Cancel a drag | Escape |
+| Remove a table or a line | Click it and press Delete |
+| Show only key columns | The arrow in the table's header |
 
 # Standout Features: 
 
@@ -133,7 +146,8 @@ The app is a static site: open `index.html` or serve the folder. There is no bui
 - `js/schema.js`: checking schema files and generating SQL, with no page access
 - `js/schema-check.js`: finding what a database would reject
 - `js/column-settings.js` and `js/export.js`: the SQL settings in the dialogs, and the export dialog
-- `js/app.js`: the canvas, dialogs and file import
+- `js/app.js`: tables, columns and dialogs
+- `js/canvas.js` and `js/layout.js`: lines, dragging, selection, zoom and automatic layout
 - `js/project*.js`: projects, autosave, backups and share links
 - `vendor/`: PapaParse (MIT) for CSV and SheetJS (Apache-2.0) for Excel
 

@@ -71,7 +71,9 @@
     //   getSchema()        the schema on the canvas
     //   parseImport(text)  read an import: { name, schema }. Throws if it can't be used
     //   loadSchema(schema) replace the canvas with a schema from Schema.normalizeSchema
-    //   showSchema(schema) the same for a different project, which starts without undo steps
+    //   showImport(schema) the same, and move the view to the new tables
+    //   showSchema(schema, isRefresh) the same for a different project, which starts without undo
+    //                      steps. A refresh of the current project keeps the view where it is.
     //   isBusy()           whether a dialog is open or a table is being dragged
     function create(host) {
         const store = ProjectStore;
@@ -240,8 +242,8 @@
         }
 
         // Put a different project on the canvas, as opposed to changing the current one
-        function showSchema(schema) {
-            host.showSchema(schema);
+        function showSchema(schema, isRefresh = false) {
+            host.showSchema(schema, isRefresh);
         }
 
         function showEmpty() {
@@ -255,6 +257,7 @@
 
         // Show a stored project. One that can't be read is left as it is and never saved over.
         function open(id) {
+            const isRefresh = id === state.id && !state.preview;
             const text = store.read(id);
             if (text === null) {
                 showEmpty();
@@ -277,7 +280,7 @@
             state.preview = false;
             state.lastBackupCheck = 0;
             setSaved(id, text);
-            showSchema(file.schema);
+            showSchema(file.schema, isRefresh);
             showState();
             // The next save would drop what this version can't read
             if (file.schema.warnings.length > 0) {
@@ -331,7 +334,7 @@
                 }
             };
             const show = schema => {
-                host.loadSchema(schema);
+                host.showImport(schema);
                 if (file.name && state.name === ProjectFile.DEFAULT_NAME) state.name = freeName(file.name);
                 save();
                 finish(schema);
