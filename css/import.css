@@ -137,3 +137,7 @@ button.import-table-name[aria-pressed="true"] {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+#import-file-modal .column-name-input input {
+    width: 100%;
+}

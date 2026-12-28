@@ -156,21 +156,23 @@
     // ---- Column types ----
 
     // Decide a column's type from all of its values.
-    // Returns { type, length?, reason, blanks, isUnique, decimalMark, dayFirst, ambiguousDates }
+    // Returns { type, length?, reason, blanks, decimalMark, dayFirst, ambiguousDates }.
+    // Columns can have a million values, so this avoids making copies of them.
     function inferColumn(name, values, { preferDecimalComma = false, preferDayFirst = true } = {}) {
-        const present = [];
+        const isPresent = new Uint8Array(values.length);
         let blanks = 0;
-        for (const value of values) {
+        values.forEach((value, i) => {
             const text = value.trim();
             if (text === '' || MISSING_WORDS.test(text)) blanks++;
-            else present.push(text);
-        }
+            else isPresent[i] = 1;
+        });
+        // Both skip missing values and stop at the first one that decides the answer
+        const some = test => values.some((value, i) => isPresent[i] === 1 && test(value.trim()));
+        const every = test => !some(text => !test(text));
 
-        const isUnique = present.length > 0 && new Set(present).size === present.length;
-        const result = { blanks, isUnique, decimalMark: '.', dayFirst: preferDayFirst, ambiguousDates: false };
-        const every = test => present.every(test);
+        const result = { blanks, decimalMark: '.', dayFirst: preferDayFirst, ambiguousDates: false };
 
-        if (present.length === 0) {
+        if (blanks === values.length) {
             const looksLikeId = values.length === 0 && /(^|_)id$/.test(name);
             return {
                 ...result,
@@ -185,25 +187,29 @@
 
         const isCode = CODE_NAME.test(name);
         if (!isCode && every(text => INTEGER.test(text))) {
-            let largest = 0n;
-            for (const text of present) {
-                const size = BigInt(text.replace('-', ''));
-                if (size > largest) largest = size;
-            }
+            // The largest by length and then by digits, to use BigInt only once
+            let largestDigits = '0';
+            every(text => {
+                const digits = text.replace('-', '');
+                if (digits.length > largestDigits.length || (digits.length === largestDigits.length && digits > largestDigits)) {
+                    largestDigits = digits;
+                }
+                return true;
+            });
+            const largest = BigInt(largestDigits);
             const isFlag = largest <= 1n && every(text => text === '0' || text === '1') &&
                 /^(is|has|can|should|was)_|(^|_)(active|enabled|disabled|deleted|flag|verified|archived)$/.test(name);
             if (isFlag) return { ...result, type: 'boolean', reason: 'Only 0 and 1' };
             if (largest <= INT_MAX) return { ...result, type: 'int', reason: 'Whole numbers' };
             if (largest <= BIGINT_MAX) return { ...result, type: 'bigint', reason: 'Whole numbers too large for int' };
-            const longest = present.reduce((length, text) => Math.max(length, text.length), 0);
-            if (longest <= DEFAULT_VARCHAR_LENGTH) {
+            if (largestDigits.length < DEFAULT_VARCHAR_LENGTH) {
                 return { ...result, type: 'varchar', length: DEFAULT_VARCHAR_LENGTH, reason: 'Numbers too long for bigint, kept as text' };
             }
         }
 
         const marks = preferDecimalComma ? [',', '.'] : ['.', ','];
         // Leading zeros mean a code such as a zip code, not a number
-        const decimalMark = isCode || present.some(text => /^-?0\d/.test(text))
+        const decimalMark = isCode || some(text => /^-?0\d/.test(text))
             ? undefined
             : marks.find(mark => every(text => parseNumber(text, mark) !== null));
         if (decimalMark) {
@@ -211,13 +217,15 @@
             let whole = 1;
             let scale = 0;
             let hasExponent = false;
-            for (const text of present) {
+            every(text => {
                 const number = parseNumber(text, decimalMark);
                 if (EXPONENT.test(number)) hasExponent = true;
-                const [before, after = ''] = number.replace('-', '').split('.');
-                whole = Math.max(whole, before.length);
-                scale = Math.max(scale, after.length);
-            }
+                const start = number[0] === '-' ? 1 : 0;
+                const point = number.indexOf('.');
+                whole = Math.max(whole, (point === -1 ? number.length : point) - start);
+                if (point !== -1) scale = Math.max(scale, number.length - point - 1);
+                return true;
+            });
             if (hasExponent || scale > 6 || whole > 30) {
                 return { ...result, type: 'double', reason: 'Numbers with many digits' };
             }
@@ -234,29 +242,40 @@
             };
         }
 
-        const words = new Set(present.map(text => text.toLowerCase()));
-        const isPair = (yes, no) => words.size === 2 && words.has(yes) && words.has(no);
-        if ([...words].every(word => /^(true|false|yes|no)$/.test(word)) || isPair('y', 'n') || isPair('t', 'f')) {
-            return { ...result, type: 'boolean', reason: 'Yes or no values' };
+        if (every(text => text.length <= 5 && /^(true|false|yes|no|[yntf])$/i.test(text))) {
+            const words = new Set(values.filter((value, i) => isPresent[i]).map(text => text.trim().toLowerCase()));
+            const isPair = (yes, no) => words.size === 2 && words.has(yes) && words.has(no);
+            if ([...words].every(word => word.length > 1) || isPair('y', 'n') || isPair('t', 'f')) {
+                return { ...result, type: 'boolean', reason: 'Yes or no values' };
+            }
         }
 
-        const dates = dayFirst => {
+        const readDates = dayFirst => {
             let hasTime = false;
-            for (const text of present) {
+            const isValid = every(text => {
                 const parsed = parseDate(text, dayFirst);
-                if (!parsed) return null;
-                if (parsed.time) hasTime = true;
-            }
-            return { hasTime };
+                if (parsed?.time) hasTime = true;
+                return parsed !== null;
+            });
+            return isValid ? { hasTime } : null;
         };
-        const readings = { true: dates(true), false: dates(false) };
-        if (readings.true || readings.false) {
-            result.dayFirst = readings[preferDayFirst] ? preferDayFirst : !preferDayFirst;
-            result.ambiguousDates = Boolean(readings.true && readings.false) &&
-                present.some(text => parseDate(text, true).date !== parseDate(text, false).date);
-            const { hasTime } = readings[result.dayFirst];
-            return { ...result, type: hasTime ? 'datetime' : 'date', reason: hasTime ? 'Dates with times' : 'Dates' };
+        // The order only matters for dates such as 01/02/2024
+        const dependsOnOrder = some(text => DATE_NUMERIC.test(text));
+        let dates = readDates(preferDayFirst);
+        if (!dates && dependsOnOrder) {
+            result.dayFirst = !preferDayFirst;
+            dates = readDates(!preferDayFirst);
+        } else if (dates && dependsOnOrder && readDates(!preferDayFirst)) {
+            result.ambiguousDates = some(text => parseDate(text, true).date !== parseDate(text, false).date);
         }
+        if (dates) {
+            return {
+                ...result,
+                type: dates.hasTime ? 'datetime' : 'date',
+                reason: dates.hasTime ? 'Dates with times' : 'Dates'
+            };
+        }
+        result.dayFirst = preferDayFirst;
 
         if (every(isJson)) return { ...result, type: 'json', reason: 'JSON' };
 
@@ -367,7 +386,7 @@
             });
         }
 
-        const key = findPrimaryKey(columns, cleanName(tableName, ''), body.length);
+        const key = findPrimaryKey(columns, cleanName(tableName, ''), body);
         if (key) {
             key.isPrimaryKey = true;
             key.isNotNull = true;
@@ -376,14 +395,15 @@
     }
 
     // The column that identifies a row, if one clearly does
-    function findPrimaryKey(columns, tableName, rowCount) {
-        const usable = columns.filter(column =>
-            rowCount === 0 || (column.isUnique && column.blanks === 0 && column.type !== 'text' && column.type !== 'json'));
+    function findPrimaryKey(columns, tableName, body) {
+        const isUsable = column => body.length === 0 || (
+            column.blanks === 0 && column.type !== 'text' && column.type !== 'json' &&
+            distinctHashes(body.map(row => row[column.index] || ''), column.type).length === body.length);
         const names = ['id', 'uuid', `${singular(tableName)}_id`, `${tableName}_id`];
-        const byName = names.map(name => usable.find(column => column.name === name)).find(Boolean);
+        const byName = names.map(name => columns.find(column => column.name === name)).filter(Boolean).find(isUsable);
         if (byName) return byName;
         const first = columns[0];
-        return rowCount > 1 && usable.includes(first) && /_id$/.test(first.name) ? first : undefined;
+        return first && body.length > 1 && /_id$/.test(first.name) && isUsable(first) ? first : undefined;
     }
 
     // ---- Relationships ----
@@ -404,11 +424,12 @@
 
     // Sorted hashes of a column's distinct values, skipping missing ones
     function distinctHashes(values, type) {
-        const hashes = new Set();
-        for (const value of values) {
-            if (!isMissing(value, type)) hashes.add(hash(value.trim()));
-        }
-        return Float64Array.from(hashes).sort();
+        const hashes = new Float64Array(values.length);
+        let count = 0;
+        values.forEach(value => {
+            if (!isMissing(value, type)) hashes[count++] = hash(value.trim());
+        });
+        return hashes.subarray(0, count).sort().filter((value, i, sorted) => i === 0 || value !== sorted[i - 1]);
     }
 
     // How many of `values` are not in `keys`. Both are sorted.
