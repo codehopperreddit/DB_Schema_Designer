@@ -1,10 +1,10 @@
-// Drives the real page in Chromium.
+// Drives the real page in a browser: Chromium, or the one named in BROWSER.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 const XLSX = require('@e965/xlsx');
 
 const ROOT = path.join(__dirname, '..');
@@ -23,7 +23,7 @@ test.before(async () => {
         res.end(fs.readFileSync(file));
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    browser = await chromium.launch();
+    browser = await playwright[process.env.BROWSER || 'chromium'].launch();
 });
 
 test.after(async () => {
@@ -40,11 +40,6 @@ test.beforeEach(async () => {
         dialogs.push(dialog.message());
         dialog.accept();
     });
-    // CI loads SheetJS from its CDN, which also checks the link. Elsewhere use the npm copy.
-    if (!process.env.CI) {
-        await page.route('https://cdn.sheetjs.com/**', route =>
-            route.fulfill({ path: require.resolve('@e965/xlsx/dist/xlsx.full.min.js') }));
-    }
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
 });
 
@@ -229,7 +224,7 @@ test('a bad import leaves the canvas alone', async () => {
     await addTable('users');
     for (const bad of ['not json', '{"tables":{"x":null}}']) {
         await importJson(bad);
-        assert.match(await fieldError('import-data'), /could not be opened/);
+        assert.match(await fieldError('import-data'), /could not be imported/);
         await page.click('#import-modal-cancel');
     }
     assert.equal(await page.locator('.table-card').count(), 1);

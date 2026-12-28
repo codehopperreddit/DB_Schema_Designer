@@ -1,6 +1,4 @@
 document.addEventListener('DOMContentLoaded', function() {
-            // Where the current schema is kept between visits
-            const STORAGE_KEY = 'db-schema-designer.schema';
             const DEFAULT_COLOR = '#3498db';
 
             // Main application state
@@ -17,9 +15,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 dragOffsetX: 0,
                 dragOffsetY: 0,
                 zoomLevel: 1,
-                canvasOffset: { x: 0, y: 0 },
-                tooltip: null,
-                autosaveFailed: false,
                 fileImport: {
                     file: null,
                     data: null,
@@ -98,6 +93,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const importModalCancel = document.getElementById('import-modal-cancel');
             const importModalImport = document.getElementById('import-modal-import');
             const importData = document.getElementById('import-data');
+            const importSchemaFile = document.getElementById('import-schema-file');
 
             // Make text safe to insert into HTML
             function escapeHtml(value) {
@@ -106,59 +102,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 })[char]);
             }
 
-            // The current schema as JSON, used for both export and autosave
-            function schemaToJson() {
-                return JSON.stringify({
-                    tables: app.tables,
-                    relationships: app.relationships
-                }, null, 2);
-            }
+            // Keeps the schema in this browser. See projects.js.
+            const projects = Projects.create({
+                getSchema: () => ({ tables: app.tables, relationships: app.relationships }),
+                parseImport: ProjectFile.parse,
+                loadSchema,
+                isBusy: () => app.isDragging || UI.isDialogOpen()
+            });
 
-            // Keep the schema in this browser so a refresh doesn't lose it
+            // Call after every change so a refresh doesn't lose it
             function saveToBrowser() {
-                try {
-                    localStorage.setItem(STORAGE_KEY, schemaToJson());
-                    app.autosaveFailed = false;
-                } catch (err) {
-                    console.error('Autosave failed:', err);
-                    // Only warn once, not on every change
-                    if (!app.autosaveFailed) {
-                        app.autosaveFailed = true;
-                        alert('Your changes could not be saved in this browser. Export the schema to keep your work.');
-                    }
-                }
-            }
-
-            // Load the schema from the last visit
-            function restoreFromBrowser() {
-                try {
-                    const saved = localStorage.getItem(STORAGE_KEY);
-                    if (saved) {
-                        loadSchema(Schema.normalizeSchema(JSON.parse(saved)));
-                    }
-                } catch (err) {
-                    console.error('Could not restore the saved schema:', err);
-                }
-            }
-
-            // Initialize tooltip
-            function initTooltip() {
-                app.tooltip = document.createElement('div');
-                app.tooltip.className = 'tooltip';
-                document.body.appendChild(app.tooltip);
-            }
-
-            // Show tooltip
-            function showTooltip(text, x, y) {
-                app.tooltip.textContent = text;
-                app.tooltip.style.left = `${x}px`;
-                app.tooltip.style.top = `${y}px`;
-                app.tooltip.classList.add('visible');
-            }
-
-            // Hide tooltip
-            function hideTooltip() {
-                app.tooltip.classList.remove('visible');
+                projects.save();
             }
 
             // Generate unique IDs
@@ -171,7 +125,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // Create a new table
-            function createTable(name, x, y, color = DEFAULT_COLOR) {
+            function createTable(name, x, y, color = DEFAULT_COLOR, columns = []) {
                 const id = generateTableId();
                 
                 app.tables[id] = {
@@ -180,7 +134,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     x,
                     y,
                     color,
-                    columns: []
+                    columns
                 };
                 
                 renderTable(id);
@@ -313,6 +267,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // Delete a column
+            // eslint-disable-next-line no-unused-vars -- the page has no button for this yet
             function deleteColumn(tableId, columnIndex) {
                 const table = app.tables[tableId];
                 const column = table.columns[columnIndex];
@@ -1321,11 +1276,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 const selectedColor = getChosenColor(importFileColorOptions, DEFAULT_COLOR);
                 
-                // Create new table
-                const tableId = createTable(tableName, 50, 50, selectedColor);
-                
-                // Add columns
-                columns.forEach(column => addColumn(tableId, column));
+                // Create the table with its columns in one step, so it is drawn and saved once
+                const tableId = createTable(tableName, 50, 50, selectedColor, columns);
                 
                 // Close modal
                 UI.closeDialog(importFileModal);
@@ -1337,10 +1289,10 @@ document.addEventListener('DOMContentLoaded', function() {
             // Export schema
             function exportSchema() {
                 const format = exportFormat.value;
-                let output = '';
+                let output;
                 
                 if (format === 'json') {
-                    output = schemaToJson();
+                    output = JSON.stringify(projects.currentDocument(), null, 2);
                 } else {
                     output = Schema.toSql(app, format === 'sqlMysql' ? 'mysql' : 'postgres');
                 }
@@ -1351,29 +1303,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Import schema
             function importSchema() {
-                const json = importData.value.trim();
-                
-                if (!json) {
-                    UI.fieldError(importData, 'Paste a schema first.');
-                    return;
-                }
-                
-                let schema;
-                try {
-                    // Check the whole file before replacing what's on the canvas
-                    schema = Schema.normalizeSchema(JSON.parse(json));
-                } catch (err) {
-                    UI.fieldError(importData, 'This schema could not be opened: ' + err.message);
-                    return;
-                }
-                
-                loadSchema(schema);
-                saveToBrowser();
-                UI.closeDialog(importModal);
-                
-                if (schema.warnings.length > 0) {
-                    alert('Some foreign keys could not be imported:\n\n' + schema.warnings.join('\n'));
-                }
+                projects.importText(importData.value, {
+                    onDone: () => UI.closeDialog(importModal),
+                    onError: message => UI.fieldError(importData, message)
+                });
+            }
+
+            // Put a chosen or dropped file in the import box
+            async function readSchemaFile(file) {
+                if (file) importData.value = await file.text();
             }
 
             // Replace the canvas with a schema from Schema.normalizeSchema
@@ -1418,6 +1356,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 app.zoomLevel = Math.max(0.1, Math.min(2, level));
                 canvas.style.transform = `scale(${app.zoomLevel})`;
                 canvas.style.transformOrigin = 'top left';
+                ProjectStore.writeZoom(app.zoomLevel);
                 zoomLevelEl.textContent = `${Math.round(app.zoomLevel * 100)}%`;
                 
                 // Update relationship lines after zoom
@@ -1428,23 +1367,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Initialize the application
             function init() {
-                // Initialize tooltip
-                initTooltip();
-                
                 // Set up event listeners
                 newTableBtn.addEventListener('click', openCreateTableModal);
                 document.getElementById('welcome-new-table').addEventListener('click', openCreateTableModal);
                 document.getElementById('welcome-import-file').addEventListener('click', openImportFileModal);
-                document.getElementById('welcome-open-schema').addEventListener('click', () => importBtn.click());
+                document.getElementById('welcome-import-schema').addEventListener('click', () => importBtn.click());
                 tableSearch.addEventListener('input', renderTableList);
                 importFileBtn.addEventListener('click', openImportFileModal);
                 exportBtn.addEventListener('click', exportSchema);
                 importBtn.addEventListener('click', () => {
                     importData.value = '';
+                    importSchemaFile.value = '';
                     UI.openDialog(importModal);
                 });
                 clearBtn.addEventListener('click', () => {
                     if (confirm('Are you sure you want to clear the canvas? This will delete all tables and relationships.')) {
+                        projects.backUpCanvas('Before clear');
                         clearCanvas();
                         saveToBrowser();
                     }
@@ -1479,25 +1417,27 @@ document.addEventListener('DOMContentLoaded', function() {
                 exportModalClose.addEventListener('click', () => { UI.closeDialog(exportModal); });
                 exportModalCloseBtn.addEventListener('click', () => { UI.closeDialog(exportModal); });
                 
-                exportCopy.addEventListener('click', () => {
-                    exportOutput.select();
-                    UI.toast(document.execCommand('copy') ? 'Copied' : 'Copying failed. Press Ctrl+C or Cmd+C instead.');
+                exportCopy.addEventListener('click', async () => {
+                    UI.toast(await Projects.copyFrom(exportOutput)
+                        ? 'Copied'
+                        : 'Copying was blocked. The text is selected, so press Ctrl+C or Cmd+C.');
                 });
                 
                 exportDownload.addEventListener('click', () => {
-                    const format = exportFormat.value;
-                    const extension = format.startsWith('sql') ? 'sql' : 'json';
-                    const blob = new Blob([exportOutput.value], { type: 'text/plain' });
-                    const a = document.createElement('a');
-                    a.href = URL.createObjectURL(blob);
-                    a.download = `schema.${extension}`;
-                    a.click();
+                    Projects.download(exportOutput.value, ProjectFile.fileName(projects.name, exportFormat.value));
                 });
                 
                 // Import modal
                 importModalClose.addEventListener('click', () => { UI.closeDialog(importModal); });
                 importModalCancel.addEventListener('click', () => { UI.closeDialog(importModal); });
                 importModalImport.addEventListener('click', importSchema);
+                importSchemaFile.addEventListener('change', () => readSchemaFile(importSchemaFile.files[0]));
+                // Anywhere in the dialog, so a near miss doesn't open the file in the browser instead
+                importModal.addEventListener('dragover', event => event.preventDefault());
+                importModal.addEventListener('drop', event => {
+                    event.preventDefault();
+                    readSchemaFile(event.dataTransfer.files[0]);
+                });
                 
                 // Canvas events
                 document.addEventListener('mousemove', handleTableDrag);
@@ -1550,6 +1490,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Initialize the app
             init();
-            restoreFromBrowser();
             renderTableList();
-        });
+            setZoom(ProjectStore.readZoom());
+            projects.start();
+        });

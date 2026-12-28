@@ -1,5 +1,5 @@
 // Shared interface pieces: dialogs, messages, icons and the small-screen menus.
-const UI = (function () {
+(function (root) {
     // Dialogs marked data-confirm-discard hold typed work. The first Escape warns, the second closes.
     const DISCARD_WARNING = 'Press Escape again to discard your changes.';
 
@@ -142,5 +142,5 @@ const UI = (function () {
         initPanel(document.getElementById('menu-btn'), document.getElementById('toolbar-actions'));
     });
 
-    return { openDialog, closeDialog, isDialogOpen, fieldError, toast, icon, textColorOn };
-})();
+    root.UI = { openDialog, closeDialog, isDialogOpen, fieldError, toast, icon, textColorOn };
+})(self);

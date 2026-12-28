@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <!-- Only files from this site may load or run. Inline scripts are blocked. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DB Schema Designer</title>
     <style>
@@ -277,11 +279,6 @@
             justify-content: center;
         }
 
-        .column-form {
-            padding: 15px;
-            border-bottom: 1px solid var(--border-color);
-        }
-
         .form-row {
             margin-bottom: 10px;
         }
@@ -344,13 +341,6 @@
             display: flex;
             align-items: center;
             gap: 5px;
-        }
-
-        .form-actions {
-            display: flex;
-            justify-content: flex-end;
-            gap: 10px;
-            margin-top: 15px;
         }
 
         .relationship-line {
@@ -577,26 +567,8 @@
         .color-6 { background-color: #1abc9c; }
         .color-7 { background-color: #34495e; }
         .color-8 { background-color: #e67e22; }
-
-        /* Tooltip */
-        .tooltip {
-            position: absolute;
-            background-color: #333;
-            color: white;
-            padding: 5px 10px;
-            border-radius: 4px;
-            font-size: 0.8rem;
-            z-index: 1500;
-            pointer-events: none;
-            opacity: 0;
-            transition: opacity 0.2s;
-            max-width: 200px;
-        }
-
-        .tooltip.visible {
-            opacity: 1;
-        }
     </style>
+    <link rel="stylesheet" href="css/projects.css">
     <link rel="stylesheet" href="css/ui.css">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2334495e'/%3E%3Cpath d='M3 4h10v2H3zM3 7.5h10v1.5H3zM3 10.5h10V12H3z' fill='%23fff'/%3E%3C/svg%3E">
     <script src="js/theme.js"></script>
@@ -620,7 +592,7 @@
         <div class="toolbar-actions" id="toolbar-actions">
             <button id="new-table-btn" class="btn btn-success" data-closes-panel>New table</button>
             <button id="import-file-btn" class="btn" data-closes-panel>Import spreadsheet</button>
-            <button id="import-btn" class="btn" data-closes-panel>Open schema</button>
+            <button id="import-btn" class="btn" data-closes-panel>Import schema</button>
             <button id="export-btn" class="btn" data-closes-panel>Export</button>
             <button id="clear-btn" class="btn" data-closes-panel>Clear canvas</button>
         </div>
@@ -629,6 +601,15 @@
     </header>
 
     <nav class="sidebar" id="sidebar" aria-label="Tables">
+        <div class="project-bar">
+            <input type="text" id="project-name" aria-label="Project name" title="Rename project">
+            <div class="save-status" id="save-status" role="status"></div>
+            <div class="project-bar-actions">
+                <button class="btn" id="projects-btn" data-closes-panel>Projects</button>
+                <button class="btn" id="backups-btn" data-closes-panel>Backups</button>
+                <button class="btn" id="share-btn" data-closes-panel>Share</button>
+            </div>
+        </div>
         <div class="sidebar-header">
             <h2>Tables <span id="table-count"></span></h2>
             <input type="search" id="table-search" placeholder="Find a table or column" aria-label="Find a table or column">
@@ -656,7 +637,7 @@
             <div class="welcome-actions" id="welcome-actions">
                 <button type="button" class="btn btn-success" id="welcome-new-table">Create a table</button>
                 <button type="button" class="btn" id="welcome-import-file">Start from a spreadsheet</button>
-                <button type="button" class="btn" id="welcome-open-schema">Open a saved schema</button>
+                <button type="button" class="btn" id="welcome-import-schema">Import a saved schema</button>
             </div>
         </section>
     </main>
@@ -666,6 +647,8 @@
         <div class="zoom-level" id="zoom-level" role="status">100%</div>
         <button type="button" class="zoom-control" id="zoom-in" aria-label="Zoom in">+</button>
     </div>
+
+    <div id="notices" role="status"></div>
 
     <!-- Modal for creating/editing tables -->
     <dialog class="modal-backdrop" id="table-modal" aria-labelledby="table-modal-title" data-confirm-discard>
@@ -866,26 +849,33 @@
     <dialog class="modal-backdrop" id="import-modal" aria-labelledby="import-modal-title" data-confirm-discard>
         <div class="modal">
             <div class="modal-header">
-                <h2 id="import-modal-title">Open a schema</h2>
+                <h2 id="import-modal-title">Import a schema</h2>
                 <button class="modal-close" aria-label="Close" id="import-modal-close">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="form-row">
-                    <label for="import-data">Paste a schema you exported as JSON</label>
-                    <textarea id="import-data" autofocus style="width: 100%; height: 300px; font-family: monospace; padding: 10px;"></textarea>
+                    <label for="import-schema-file">Choose or drop a JSON file</label>
+                    <input type="file" id="import-schema-file" accept=".json,application/json">
+                </div>
+                <div class="form-row">
+                    <label for="import-data">Or paste JSON</label>
+                    <textarea id="import-data" autofocus style="width: 100%; height: 200px; font-family: monospace; padding: 10px;"></textarea>
                 </div>
             </div>
             <div class="modal-footer">
                 <button class="btn" id="import-modal-cancel">Cancel</button>
-                <button class="btn btn-success" id="import-modal-import">Open</button>
+                <button class="btn btn-success" id="import-modal-import">Import</button>
             </div>
         </div>
     </dialog>
 
     <!-- Script -->
     <script src="vendor/papaparse-5.7.2.min.js"></script>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="vendor/xlsx-0.20.3.full.min.js"></script>
     <script src="js/schema.js"></script>
+    <script src="js/project-file.js"></script>
+    <script src="js/project-store.js"></script>
+    <script src="js/projects.js"></script>
     <script src="js/ui.js"></script>
     <script src="js/app.js"></script>
 </body>

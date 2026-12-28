@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 
 const PAGE = pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
 const SCHEMA = {
@@ -15,25 +15,25 @@ const SCHEMA = {
 
 let browser, page;
 
-test.before(async () => { browser = await chromium.launch(); });
+test.before(async () => { browser = await playwright[process.env.BROWSER || 'chromium'].launch(); });
 test.after(() => browser?.close());
 test.afterEach(() => page.context().close());
 
 async function open({ schema, ...options } = {}) {
     const context = await browser.newContext({ viewport: { width: 1300, height: 800 }, ...options });
-    // The spreadsheet library isn't needed here
-    await context.route('https://**', route => route.abort());
     page = await context.newPage();
     await page.goto(PAGE);
     if (schema) {
-        await page.evaluate(json => localStorage.setItem('db-schema-designer.schema', json), JSON.stringify(schema));
-        await page.reload();
+        // Clicked from the page, because the button is in a menu on small screens
+        await page.evaluate(() => document.getElementById('import-btn').click());
+        await page.fill('#import-data', JSON.stringify(schema));
+        await page.click('#import-modal-import');
     }
 }
 
 const focusedId = () => page.evaluate(() => document.activeElement.id);
 const savedTable = id => page.evaluate(tableId =>
-    JSON.parse(localStorage.getItem('db-schema-designer.schema')).tables[tableId], id);
+    window.ProjectFile.parse(window.ProjectStore.read(window.ProjectStore.lastProject())).schema.tables[tableId], id);
 
 test('the first-visit screen shows until there is a table', async () => {
     await open();
@@ -172,7 +172,7 @@ test('text on table headers is readable on every color', async () => {
         };
         const colors = [...document.querySelectorAll('#table-modal .color-option')].map(option => option.value);
         return Math.min(...colors.map(color => {
-            const pair = [luminance(color), luminance(UI.textColorOn(color))].sort();
+            const pair = [luminance(color), luminance(window.UI.textColorOn(color))].sort();
             return (pair[1] + 0.05) / (pair[0] + 0.05);
         }));
     });
