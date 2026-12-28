@@ -12,6 +12,7 @@
     const DEFAULT_VARCHAR_LENGTH = 255;
     const INT_MAX = 2147483647n;
     const BIGINT_MAX = 9223372036854775807n;
+    const INTEGER_MAX = { tinyint: 127n, smallint: 32767n, mediumint: 8388607n, int: INT_MAX, bigint: BIGINT_MAX };
     const ROWS_PER_INSERT = 500;
     const HEADER_SEARCH_ROWS = 10;
 
@@ -116,7 +117,7 @@
         }
     }
 
-    const isTextType = type => /^(varchar|char|text)/i.test(type);
+    const isTextType = type => /^(varchar|char|(tiny|medium|long)?text)/i.test(type);
 
     function isMissing(text, type) {
         const trimmed = text.trim();
@@ -520,6 +521,16 @@
         return Array.from(new TextEncoder().encode(text), byte => byte.toString(16).padStart(2, '0')).join('');
     }
 
+    // Whether a number has few enough digits for a decimal column. MySQL would round it.
+    function fitsDecimal(number, column, type) {
+        const size = /\((\d+)(?:,(\d+))?\)/.exec(type);
+        const precision = column.precision || Number(size?.[1]);
+        if (!precision || /e/i.test(number)) return true;
+        const scale = column.scale ?? Number(size?.[2] || 0);
+        const [, whole, fraction = ''] = /^-?0*(\d*)(?:\.(\d*?)0*)?$/.exec(number);
+        return whole.length <= precision - scale && fraction.length <= scale;
+    }
+
     // Write a value for a column. `problem` is set when the value doesn't suit the column;
     // it is then written as it was, so the database reports it instead of it being lost.
     function toSqlValue(text, column, format, dialect) {
@@ -539,15 +550,19 @@
             const value = parseBoolean(trimmed);
             return value === null ? asWritten : { sql: value ? 'TRUE' : 'FALSE' };
         }
-        if (/^(int|bigint|smallint|tinyint|decimal|numeric|float|double|real)/.test(type)) {
+        const integer = /^((?:tiny|small|medium|big)?int)( unsigned)?$/.exec(type);
+        if (integer) {
             const number = parseNumber(trimmed, format.decimalMark || '.');
-            const needsWhole = /int/.test(type);
-            if (number === null || (needsWhole && !/^-?\d+$/.test(number))) return asWritten;
-            if (/^(int|bigint)$/.test(type)) {
-                const size = BigInt(number.replace('-', ''));
-                if (size > (type === 'int' ? INT_MAX : BIGINT_MAX)) return { sql: number, problem: true };
-            }
-            return { sql: number };
+            if (number === null || !/^-?\d+$/.test(number)) return asWritten;
+            const value = BigInt(number);
+            const max = integer[2] ? INTEGER_MAX[integer[1]] * 2n + 1n : INTEGER_MAX[integer[1]];
+            const min = integer[2] ? 0n : -max - 1n;
+            return { sql: number, problem: value > max || value < min };
+        }
+        if (/^(decimal|numeric|float|double|real)/.test(type)) {
+            const number = parseNumber(trimmed, format.decimalMark || '.');
+            if (number === null) return asWritten;
+            return { sql: number, problem: !fitsDecimal(number, column, type) };
         }
         if (/^(date|datetime|timestamp)/.test(type)) {
             const parsed = parseDate(trimmed, format.dayFirst);
@@ -557,7 +572,13 @@
         if (/^jsonb?$/.test(type)) {
             return isJson(trimmed) ? { sql: quoteText(trimmed, dialect) } : asWritten;
         }
-        if (type === 'blob') {
+        if (/^time/.test(type)) {
+            return /^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?$/.test(trimmed) ? { sql: quoteText(trimmed, dialect) } : asWritten;
+        }
+        if (type === 'uuid') {
+            return UUID.test(trimmed) ? { sql: quoteText(trimmed, dialect) } : asWritten;
+        }
+        if (/blob$|binary/.test(type)) {
             return { sql: dialect === 'postgres' ? `'\\x${toHex(text)}'` : `X'${toHex(text)}'` };
         }
         return { sql: quoteText(text, dialect) };
@@ -590,6 +611,13 @@
             const start = `INSERT INTO ${quote(table.name)} (${columns.map(column => quote(column.name)).join(', ')}) VALUES\n`;
             for (let i = 0; i < lines.length; i += ROWS_PER_INSERT) {
                 output.push(start, lines.slice(i, i + ROWS_PER_INSERT).join(',\n'), ';\n');
+            }
+            // Adding ids by hand doesn't move PostgreSQL's counter, so the next new row would repeat one
+            if (dialect === 'postgres') {
+                columns.filter(column => column.isAutoIncrement).forEach(column => {
+                    output.push(`SELECT setval(pg_get_serial_sequence(${quoteText(quote(table.name), dialect)}, ${quoteText(column.name, dialect)}), ` +
+                        `(SELECT GREATEST(MAX(${quote(column.name)}), 1) FROM ${quote(table.name)}));\n`);
+                });
             }
             output.push('\n');
         });

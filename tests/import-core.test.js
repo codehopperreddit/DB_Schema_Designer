@@ -148,3 +148,26 @@ test('INSERT statements escape text and report values that do not fit', () => {
     assert.match(toInserts([table], () => data, 'postgres'), /\(1, 'it''s \\ ok'\)/);
     assert.equal(toInserts([table], () => undefined, 'postgres'), '');
 });
+
+test('values that would be changed or refused by a column are reported', () => {
+    const fits = (type, value, settings) => {
+        const table = { name: 't', columns: [{ name: 'c', type, ...settings, importField: 0 }] };
+        return !toInserts([table], () => ({ rows: [[value]], formats: {} }), 'sqlite').startsWith('-- Check');
+    };
+    const cases = [
+        ['smallint', '32767', '32768'],
+        ['smallint', '-32768', '-32769'],
+        ['tinyint unsigned', '255', '256'],
+        ['int unsigned', '4294967295', '-1'],
+        ['decimal', '12345678.90', '123456789', { precision: 10, scale: 2 }],
+        ['decimal', '1.250', '1.255', { precision: 10, scale: 2 }],
+        ['decimal(4,1)', '-999.9', '1000'],
+        ['char', 'ab', 'abc', { length: 2 }],
+        ['time', '09:30', '25:00'],
+        ['uuid', '3f2504e0-4f89-11d3-9a0c-0305e82c3301', '3f2504e0']
+    ];
+    cases.forEach(([type, good, bad, settings]) => {
+        assert.equal(fits(type, good, settings), true, `${type} ${good}`);
+        assert.equal(fits(type, bad, settings), false, `${type} ${bad}`);
+    });
+});

@@ -4,7 +4,9 @@
     // Rows are held in memory and written into the export box, so there is a limit
     const MAX_KEPT_ROWS = 50000;
     const MAX_VISIBLE_RELATIONSHIPS = 100;
-    const PRESET_TYPES = ['bigint'];
+
+    const hasLength = type => /^(var)?char$/.test(type);
+    const maxLength = type => (type === 'char' ? Schema.MAX_CHAR_LENGTH : Schema.MAX_VARCHAR_LENGTH);
 
     const byId = id => document.getElementById(id);
     const plural = (count, word) => `${count.toLocaleString('en')} ${word}${count === 1 ? '' : 's'}`;
@@ -398,9 +400,7 @@
 
     function typeOptions(type) {
         const types = [...byId('column-type').options].map(option => option.value);
-        [...PRESET_TYPES, type].forEach(extra => {
-            if (!types.includes(extra)) types.push(extra);
-        });
+        if (!types.includes(type)) types.push(type);
         return types.map(value => element('option', { value, selected: value === type }, value));
     }
 
@@ -426,7 +426,7 @@
             type.setAttribute('aria-label', `Type of column ${index + 1}`);
             const length = element('input', {
                 type: 'number', id: `column-length-${index}`, className: 'column-length-input',
-                min: 1, max: Schema.MAX_VARCHAR_LENGTH, value: column.length || Schema.DEFAULT_VARCHAR_LENGTH
+                min: 1, value: column.length || Schema.DEFAULT_VARCHAR_LENGTH
             });
             length.setAttribute('aria-label', `Length of column ${index + 1}`);
             length.addEventListener('input', () => { column.length = Number(length.value); });
@@ -438,12 +438,13 @@
             dateOrder.addEventListener('change', () => { column.dayFirst = dateOrder.value === 'day'; });
 
             const showTypeOptions = () => {
-                length.style.display = column.type === 'varchar' ? '' : 'none';
+                length.style.display = hasLength(column.type) ? '' : 'none';
+                length.max = maxLength(column.type);
                 dateOrder.style.display = column.ambiguousDates && /^date/.test(column.type) ? '' : 'none';
             };
             type.addEventListener('change', () => {
                 column.type = type.value;
-                if (column.type === 'varchar') column.length = Number(length.value);
+                if (hasLength(column.type)) column.length = Number(length.value);
                 showTypeOptions();
                 updateRelationships();
             });
@@ -491,12 +492,21 @@
                     return problem(`column-name-${index}`, `Two columns are named "${columnName}". Rename one of them.`);
                 }
                 names.add(columnName.toLowerCase());
-                if (column.type === 'varchar' && !Schema.isValidLength(column.length)) {
-                    return problem(`column-length-${index}`, `Enter a length from 1 to ${Schema.MAX_VARCHAR_LENGTH}.`);
+                if (hasLength(column.type) && !Schema.isIntegerBetween(column.length, 1, maxLength(column.type))) {
+                    return problem(`column-length-${index}`, `Enter a length from 1 to ${maxLength(column.type)}.`);
                 }
             }
         }
         return null;
+    }
+
+    // A column's type and size the way the designer stores them, so decimal(12,2) is split up
+    function typeSettings(column) {
+        const { type, length, precision, scale, size } = Schema.resolveType({
+            ...column,
+            length: hasLength(column.type) ? column.length : undefined
+        });
+        return { type: size?.length ? `${type}(${size.join(',')})` : type, ...(length && { length }), ...(precision && { precision, scale }) };
     }
 
     async function createTables() {
@@ -515,8 +525,7 @@
             color: entry.color,
             columns: entry.columns.filter(column => column.include).map(column => ({
                 name: column.name.trim(),
-                type: column.type,
-                ...(column.type === 'varchar' && { length: column.length }),
+                ...typeSettings(column),
                 isPrimaryKey: column.isPrimaryKey,
                 isNotNull: column.isNotNull,
                 isForeignKey: false,
@@ -557,9 +566,8 @@
             // Databases want both ends of a foreign key to have the same type
             const column = tables[source].columns.find(({ name }) => name === sourceColumn);
             const key = targetTable.columns.find(({ name }) => name === targetColumn);
-            column.type = key.type;
-            if (key.length === undefined) delete column.length;
-            else column.length = key.length;
+            ['length', 'precision', 'scale'].forEach(setting => delete column[setting]);
+            Object.assign(column, typeSettings(key));
             return { source, sourceColumn, target: position === -1 ? relationship.target : position, targetColumn };
         });
 
@@ -573,11 +581,12 @@
     const rowsOf = table => keptRows.get(table.importId);
 
     // Offer to include rows if there are any for the tables on the canvas
-    function updateRowsOption(isSql) {
+    function updateRowsOption(isSql, existing) {
         const count = host.getTables().reduce((total, table) => total + (rowsOf(table)?.rows.length || 0), 0);
         byId('export-rows-option').style.display = isSql && count > 0 ? '' : 'none';
         byId('export-rows-label').textContent =
-            `Include the ${plural(count, 'imported row')} as INSERT statements. Rows are forgotten when you close or refresh this page.`;
+            `Include the ${plural(count, 'imported row')} as INSERT statements. Rows are forgotten when you close or refresh this page.` +
+            (existing === 'skip' ? ' They are also added to tables that already exist.' : '');
     }
 
     function insertStatements(dialect) {

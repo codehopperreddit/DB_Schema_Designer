@@ -47,8 +47,6 @@ document.addEventListener('DOMContentLoaded', function() {
             const columnModalClose = document.getElementById('column-modal-close');
             const columnNameInput = document.getElementById('column-name');
             const columnTypeSelect = document.getElementById('column-type');
-            const columnLength = document.getElementById('column-length');
-            const columnLengthRow = document.getElementById('column-length-row');
             const columnPrimaryKey = document.getElementById('column-primary-key');
             const columnNotNull = document.getElementById('column-not-null');
             const columnForeignKey = document.getElementById('column-foreign-key');
@@ -57,13 +55,6 @@ document.addEventListener('DOMContentLoaded', function() {
             const referencesColumn = document.getElementById('references-column');
             const foreignKeyHint = document.getElementById('foreign-key-hint');
 
-            const exportModal = document.getElementById('export-modal');
-            const exportModalClose = document.getElementById('export-modal-close');
-            const exportModalCloseBtn = document.getElementById('export-modal-close-btn');
-            const exportFormat = document.getElementById('export-format');
-            const exportOutput = document.getElementById('export-output');
-            const exportCopy = document.getElementById('export-copy');
-            const exportDownload = document.getElementById('export-download');
 
             const importModal = document.getElementById('import-modal');
             const importModalClose = document.getElementById('import-modal-close');
@@ -163,6 +154,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Point relationships and foreign keys at a column's new name
             function renameColumnReferences(tableId, oldName, newName) {
+                Schema.renameIndexColumn(app.tables[tableId], oldName, newName);
+                
                 app.relationships.forEach(rel => {
                     if (rel.sourceTable === tableId && rel.sourceColumn === oldName) {
                         rel.sourceColumn = newName;
@@ -263,6 +256,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Remove the column
                 table.columns.splice(columnIndex, 1);
+                Schema.removeIndexColumn(table, column.name);
                 clearReferences(ref => ref.table === tableId && ref.column === column.name);
                 renderTable(tableId);
                 saveToBrowser();
@@ -628,6 +622,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 tableModalTitle.textContent = 'Create a table';
                 tableModalSave.textContent = 'Create table';
                 tableNameInput.value = '';
+                ColumnSettings.showIndexes(null);
                 
                 setChosenColor(colorOptions, DEFAULT_COLOR);
                 
@@ -643,16 +638,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 tableModalTitle.textContent = 'Edit table';
                 tableModalSave.textContent = 'Save changes';
                 tableNameInput.value = table.name;
+                ColumnSettings.showIndexes(table);
                 
                 setChosenColor(colorOptions, table.color);
                 
                 UI.openDialog(tableModal);
                 tableNameInput.focus();
-            }
-
-            // Only varchar columns have a length
-            function updateLengthVisibility() {
-                columnLengthRow.style.display = columnTypeSelect.value === 'varchar' ? 'block' : 'none';
             }
 
             // Open modal to add a column
@@ -664,8 +655,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnModalSave.textContent = 'Add column';
                 columnNameInput.value = '';
                 columnTypeSelect.value = 'int';
-                columnLength.value = Schema.DEFAULT_VARCHAR_LENGTH;
-                updateLengthVisibility();
+                ColumnSettings.showColumn({ type: 'int' });
                 columnPrimaryKey.checked = false;
                 columnNotNull.checked = false;
                 columnForeignKey.checked = false;
@@ -705,8 +695,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     columnTypeSelect.add(new Option(column.type, column.type));
                 }
                 columnTypeSelect.value = column.type;
-                columnLength.value = column.length || Schema.DEFAULT_VARCHAR_LENGTH;
-                updateLengthVisibility();
+                ColumnSettings.showColumn(column);
                 columnPrimaryKey.checked = column.isPrimaryKey;
                 columnNotNull.checked = column.isNotNull;
                 columnForeignKey.checked = column.isForeignKey;
@@ -779,6 +768,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     UI.fieldError(tableNameInput, 'Enter a table name.');
                     return;
                 }
+                if (Schema.hasTable(app.tables, name, app.editingTable)) {
+                    UI.fieldError(tableNameInput, `There is already a table named "${name}".`);
+                    return;
+                }
                 
                 const currentColor = app.editingTable ? app.tables[app.editingTable].color : DEFAULT_COLOR;
                 const selectedColor = getChosenColor(colorOptions, currentColor);
@@ -787,6 +780,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     // Update existing table
                     app.tables[app.editingTable].name = name;
                     app.tables[app.editingTable].color = selectedColor;
+                    ColumnSettings.saveIndexes(app.tables[app.editingTable]);
                     renderTable(app.editingTable);
                     renderTableList();
                     saveToBrowser();
@@ -818,9 +812,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     return;
                 }
                 
-                const length = Number(columnLength.value);
-                if (type === 'varchar' && !Schema.isValidLength(length)) {
-                    UI.fieldError(columnLength, `Enter a length from 1 to ${Schema.MAX_VARCHAR_LENGTH}.`);
+                const settings = ColumnSettings.readColumn(type);
+                if (settings.error) {
+                    UI.fieldError(settings.field, settings.error);
                     return;
                 }
                 
@@ -834,7 +828,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     
                     references = {
                         table: referencesTable.value,
-                        column: referencesColumn.value
+                        column: referencesColumn.value,
+                        ...ColumnSettings.readReference()
                     };
                 }
                 
@@ -844,12 +839,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     isPrimaryKey,
                     isNotNull,
                     isForeignKey,
-                    references
+                    references,
+                    ...settings.values
                 };
-                
-                if (type === 'varchar') {
-                    column.length = length;
-                }
                 
                 if (app.editingColumn !== null) {
                     // Update existing column
@@ -857,6 +849,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else {
                     // Add new column
                     addColumn(app.editingTable, column);
+                }
+                if (ColumnSettings.shareRules(app.tables[app.editingTable], column)) {
+                    saveToBrowser();
                 }
                 
                 UI.closeDialog(columnModal);
@@ -899,23 +894,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 saveToBrowser();
                 selectTable(ids[0]);
                 document.getElementById(ids[0]).scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            }
-
-            // Export schema
-            function exportSchema() {
-                const format = exportFormat.value;
-                let output;
-                
-                ImportDialog.updateRowsOption(format !== 'json');
-                if (format === 'json') {
-                    output = JSON.stringify(projects.currentDocument(), null, 2);
-                } else {
-                    const dialect = format === 'sqlMysql' ? 'mysql' : 'postgres';
-                    output = Schema.toSql(app, dialect, { beforeForeignKeys: ImportDialog.insertStatements(dialect) });
-                }
-                
-                exportOutput.value = output;
-                UI.openDialog(exportModal);
             }
 
             // Import schema
@@ -991,7 +969,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 document.getElementById('welcome-import-schema').addEventListener('click', () => importBtn.click());
                 tableSearch.addEventListener('input', renderTableList);
                 importFileBtn.addEventListener('click', ImportDialog.open);
-                exportBtn.addEventListener('click', exportSchema);
+                exportBtn.addEventListener('click', ExportScreen.open);
                 importBtn.addEventListener('click', () => {
                     importData.value = '';
                     importSchemaFile.value = '';
@@ -1015,8 +993,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 columnModalCancel.addEventListener('click', () => { UI.closeDialog(columnModal); });
                 columnModalClose.addEventListener('click', () => { UI.closeDialog(columnModal); });
                 
-                columnTypeSelect.addEventListener('change', updateLengthVisibility);
-                
                 columnForeignKey.addEventListener('change', () => {
                     foreignKeyOptions.style.display = columnForeignKey.checked ? 'block' : 'none';
                 });
@@ -1026,21 +1002,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Import File modal
                 ImportDialog.init({ getTables: () => Object.values(app.tables), addTables: addImportedTables });
                 
-                // Export modal
-                exportFormat.addEventListener('change', exportSchema);
-                document.getElementById('export-rows').addEventListener('change', exportSchema);
-                exportModalClose.addEventListener('click', () => { UI.closeDialog(exportModal); });
-                exportModalCloseBtn.addEventListener('click', () => { UI.closeDialog(exportModal); });
-                
-                exportCopy.addEventListener('click', async () => {
-                    UI.toast(await Projects.copyFrom(exportOutput)
-                        ? 'Copied'
-                        : 'Copying was blocked. The text is selected, so press Ctrl+C or Cmd+C.');
-                });
-                
-                exportDownload.addEventListener('click', () => {
-                    Projects.download(exportOutput.value, ProjectFile.fileName(projects.name, exportFormat.value));
-                });
+                ColumnSettings.init();
+                ExportScreen.init(app, projects);
                 
                 // Import modal
                 importModalClose.addEventListener('click', () => { UI.closeDialog(importModal); });

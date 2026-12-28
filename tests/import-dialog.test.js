@@ -303,6 +303,19 @@ const QUERY = quote => `SELECT o.${quote}grand total${quote} AS total, o.paid, o
     FROM orders o JOIN customers c ON c.id = o.customer_id ORDER BY o.id`;
 const NOTE = 'it\'s \\ "quoted"\nsecond line';
 
+test('SQLite accepts the imported rows', async () => {
+    const sql = await exportShop('sqlSqlite');
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    db.exec(sql);
+    assert.deepEqual(db.prepare(QUERY('"')).all().map(row => ({ ...row })), [
+        { total: 1200.5, paid: 1, note: NOTE, name: '名前' },
+        { total: 12.75, paid: 0, note: null, name: 'Ann' }
+    ]);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    db.close();
+});
+
 test('PostgreSQL accepts the imported rows', { skip: !process.env.POSTGRES_URL }, async () => {
     const sql = await exportShop('sql');
     const { Client } = require('pg');
