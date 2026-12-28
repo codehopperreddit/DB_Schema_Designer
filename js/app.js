@@ -1068,4 +1068,4 @@ document.addEventListener('DOMContentLoaded', function() {
             init();
             setZoom(ProjectStore.readZoom());
             projects.start();
-        });
+        });
