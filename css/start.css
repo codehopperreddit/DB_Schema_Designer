@@ -4,15 +4,16 @@
     width: 100%;
     padding: 12px 15px;
     margin-bottom: 10px;
-    background: none;
-    border: 1px solid #ddd;
+    background-color: var(--surface-color);
+    color: inherit;
+    border: 1px solid var(--field-border);
     border-radius: 4px;
     text-align: left;
     cursor: pointer;
 }
 
 .template-option:hover {
-    border-color: var(--primary-color);
+    background-color: var(--surface-hover);
 }
 
 .template-option strong {
@@ -23,7 +24,7 @@
 .ai-prompt {
     padding-bottom: 15px;
     margin-bottom: 15px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--border-color);
 }
 
 .ai-prompt .btn {
