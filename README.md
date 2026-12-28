@@ -9,14 +9,15 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Create and manage tables: Add, edit, and delete database tables
 - Define columns: Specify column names, data types, and constraints (primary key, foreign key, not null)
 - Create relationships: Establish foreign key relationships between tables with visual connections
-- Drag and position: Arrange your schema visually by dragging tables
+- Drag and position: Arrange your schema visually by dragging tables, or let "Arrange" do it
+- Relationship lines: Each line joins its own columns and shows one or many, required or optional
 - Color coding: Assign different colors to tables for better organization
 - Autosave: Your work is kept in this browser, so a refresh doesn't lose it
 - Projects: Keep several named schemas and switch between them
 - Backups: Older versions are kept while you edit and before an import or clear, and can be restored
 - Share links: Send a schema as a link. It is packed into the link itself, so nothing is uploaded
 - Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL or MySQL
-- Zoom controls: Adjust the canvas view for better visibility
+- Pan and zoom: Move around large schemas, fit everything on screen, or jump to a table from the sidebar
 
 # Privacy
 
@@ -26,12 +27,24 @@ Everything runs in your browser. The schemas you draw and the spreadsheets you i
 
 - Create tables with the "New Table" button
 - Add columns using the "Add Column" button on each table
-- Create relationships by marking columns as foreign keys
+- Create relationships by dragging the dot at the end of a column onto another column, or by marking a column as a foreign key
 - Arrange your schema by dragging tables around the canvas
 - Export your work using the Export button 
 - Rename the project at the top of the sidebar, and use Projects to start or open another
 
 Projects and backups stay in one browser on one device. Export a project as JSON to keep a copy elsewhere.
+
+## Canvas controls
+
+| Action | How |
+|---|---|
+| Move around | Drag empty canvas, or drag anywhere with the middle mouse button |
+| Zoom | Ctrl or Cmd with the wheel, pinch, or the buttons. Click the percentage for 100% |
+| Select several tables | Shift-click them, or hold Shift and drag a box |
+| Move without snapping | Hold Alt while dragging |
+| Cancel a drag | Escape |
+| Remove a table or a line | Click it and press Delete |
+| Show only key columns | The arrow in the table's header |
 
 # Standout Features: 
 
