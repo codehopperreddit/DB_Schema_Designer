@@ -2,7 +2,7 @@
 (function (root) {
     const PREFERENCES_KEY = 'db-schema-designer.export';
 
-    // The other format, json, isn't for one database
+    // The other formats, json and dbml, aren't for one database
     const DIALECTS = { sql: 'postgres', sqlMysql: 'mysql', sqlSqlite: 'sqlite' };
 
     const element = id => document.getElementById(id);
@@ -120,9 +120,14 @@
         element('export-index-foreign-keys-row').style.display = dialect === 'mysql' ? 'none' : '';
 
         ImportDialog.updateRowsOption(Boolean(dialect), options.existing);
-        const output = dialect
-            ? Schema.toSql(app, dialect, { ...options, beforeForeignKeys: ImportDialog.insertStatements(dialect) })
-            : JSON.stringify(projects.currentDocument(), null, 2);
+        let output;
+        if (dialect) {
+            output = Schema.toSql(app, dialect, { ...options, beforeForeignKeys: ImportDialog.insertStatements(dialect) });
+        } else if (format === 'dbml') {
+            output = Dbml.fromSchema(app, Schema.displayType);
+        } else {
+            output = JSON.stringify(projects.currentDocument(), null, 2);
+        }
         element('export-output').value = output;
         highlight(output);
         showProblems(dialect);

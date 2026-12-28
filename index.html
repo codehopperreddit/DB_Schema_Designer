@@ -533,6 +533,7 @@
     <link rel="stylesheet" href="css/canvas.css">
     <link rel="stylesheet" href="css/schema-settings.css">
     <link rel="stylesheet" href="css/projects.css">
+    <link rel="stylesheet" href="css/start.css">
     <link rel="stylesheet" href="css/ui.css">
     <link rel="stylesheet" href="css/editing.css">
     <link rel="stylesheet" href="css/import.css">
@@ -556,7 +557,10 @@
         <button type="button" id="sidebar-btn" class="toolbar-icon small-screen-only" aria-label="Tables" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#icon-tables"></use></svg></button>
         <h1>DB Schema Designer</h1>
         <div class="toolbar-actions" id="toolbar-actions">
+            <button id="undo-btn" class="btn" title="Undo (Ctrl+Z)" disabled>Undo</button>
+            <button id="redo-btn" class="btn" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
             <button id="new-table-btn" class="btn btn-success" data-closes-panel>New table</button>
+            <button id="templates-btn" class="btn" data-closes-panel>Templates</button>
             <button id="import-file-btn" class="btn" data-closes-panel>Import spreadsheet</button>
             <button id="import-btn" class="btn" data-closes-panel>Import schema</button>
             <button id="export-btn" class="btn" data-closes-panel>Export</button>
@@ -602,8 +606,9 @@
             <p>Lay out your tables, link them together, then export SQL for PostgreSQL or MySQL. Your work is saved in this browser.</p>
             <div class="welcome-actions" id="welcome-actions">
                 <button type="button" class="btn btn-success" id="welcome-new-table">Create a table</button>
+                <button type="button" class="btn" id="welcome-templates">Start from a template</button>
                 <button type="button" class="btn" id="welcome-import-file">Start from a spreadsheet</button>
-                <button type="button" class="btn" id="welcome-import-schema">Import a saved schema</button>
+                <button type="button" class="btn" id="welcome-import-schema">Import SQL or a saved schema</button>
             </div>
         </section>
 
@@ -904,6 +909,7 @@
                         <option value="sql">SQL (PostgreSQL)</option>
                         <option value="sqlMysql">SQL (MySQL)</option>
                         <option value="sqlSqlite">SQL (SQLite)</option>
+                        <option value="dbml">DBML (dbdiagram.io)</option>
                     </select>
                 </div>
                 <div id="export-sql-options">
@@ -960,18 +966,45 @@
                 <button class="modal-close" aria-label="Close" id="import-modal-close">&times;</button>
             </div>
             <div class="modal-body">
-                <div class="form-row">
-                    <label for="import-schema-file">Choose or drop a JSON file</label>
-                    <input type="file" id="import-schema-file" accept=".json,application/json">
+                <div class="ai-prompt">
+                    <div class="form-row">
+                        <label for="ai-description">Describe what you need, and get the SQL from ChatGPT, Claude or another AI</label>
+                        <input type="text" id="ai-description" placeholder="e.g. a library with members, books and loans">
+                    </div>
+                    <div class="form-check" id="ai-include-schema-row">
+                        <input type="checkbox" id="ai-include-schema" checked>
+                        <label for="ai-include-schema">Include the tables on the canvas, so the AI can change them</label>
+                    </div>
+                    <button class="btn" id="ai-copy-prompt">Copy prompt for your AI</button>
                 </div>
                 <div class="form-row">
-                    <label for="import-data">Or paste JSON</label>
+                    <label for="import-schema-file">Choose or drop a SQL, DBML or JSON file</label>
+                    <input type="file" id="import-schema-file" accept=".json,.sql,.dbml,.txt">
+                </div>
+                <div class="form-row">
+                    <label for="import-data">Or paste SQL (CREATE TABLE), DBML or JSON</label>
                     <textarea id="import-data" autofocus style="width: 100%; height: 200px; font-family: monospace; padding: 10px;"></textarea>
                 </div>
             </div>
             <div class="modal-footer">
                 <button class="btn" id="import-modal-cancel">Cancel</button>
                 <button class="btn btn-success" id="import-modal-import">Import</button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- Modal for starting from a template -->
+    <dialog class="modal-backdrop" id="templates-modal" aria-labelledby="templates-modal-title">
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="templates-modal-title">Start from a template</h2>
+                <button class="modal-close" aria-label="Close" id="templates-modal-close">&times;</button>
+            </div>
+            <div class="modal-body" id="template-list">
+                <!-- Templates will be listed here -->
+            </div>
+            <div class="modal-footer">
+                <button class="btn" id="templates-modal-cancel">Cancel</button>
             </div>
         </div>
     </dialog>
@@ -985,6 +1018,12 @@
     <script src="js/canvas.js"></script>
     <script src="js/schema-check.js"></script>
     <script src="js/project-file.js"></script>
+    <script src="js/history.js"></script>
+    <script src="js/sql-parser.js"></script>
+    <script src="js/dbml.js"></script>
+    <script src="js/schema-import.js"></script>
+    <script src="js/templates.js"></script>
+    <script src="js/ai-prompt.js"></script>
     <script src="js/project-store.js"></script>
     <script src="js/projects.js"></script>
     <script src="js/ui.js"></script>

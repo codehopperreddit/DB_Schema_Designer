@@ -14,7 +14,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 editingColumn: null,
                 // Whether the type in the column dialog was picked by hand
                 typeChosen: false,
-                zoomLevel: 1
+                zoomLevel: 1,
+                history: SchemaHistory.create(),
+                historyPending: false
             };
 
             // DOM Elements
@@ -27,6 +29,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const exportBtn = document.getElementById('export-btn');
             const importBtn = document.getElementById('import-btn');
             const clearBtn = document.getElementById('clear-btn');
+            const undoBtn = document.getElementById('undo-btn');
+            const redoBtn = document.getElementById('redo-btn');
+            const templatesBtn = document.getElementById('templates-btn');
             const zoomInBtn = document.getElementById('zoom-in');
             const zoomOutBtn = document.getElementById('zoom-out');
             const zoomLevelEl = document.getElementById('zoom-level');
@@ -65,6 +70,15 @@ document.addEventListener('DOMContentLoaded', function() {
             const importModalCancel = document.getElementById('import-modal-cancel');
             const importModalImport = document.getElementById('import-modal-import');
             const importData = document.getElementById('import-data');
+            const aiDescription = document.getElementById('ai-description');
+            const aiIncludeSchema = document.getElementById('ai-include-schema');
+            const aiIncludeSchemaRow = document.getElementById('ai-include-schema-row');
+            const aiCopyPrompt = document.getElementById('ai-copy-prompt');
+
+            const templatesModal = document.getElementById('templates-modal');
+            const templatesModalClose = document.getElementById('templates-modal-close');
+            const templatesModalCancel = document.getElementById('templates-modal-cancel');
+            const templateList = document.getElementById('template-list');
             const importSchemaFile = document.getElementById('import-schema-file');
 
             // Lines, dragging, selection, pan and zoom live in canvas.js
@@ -90,11 +104,20 @@ document.addEventListener('DOMContentLoaded', function() {
             // Keeps the schema in this browser. See projects.js.
             const projects = Projects.create({
                 getSchema: () => ({ tables: app.tables, relationships: app.relationships }),
-                parseImport: ProjectFile.parse,
-                loadSchema,
-                showSchema: schema => {
+                parseImport: text => SchemaImport.parseFile(text, app.tables),
+                loadSchema: schema => {
+                    loadSchema(schema);
+                    recordHistory();
+                },
+                showImport: schema => {
                     loadSchema(schema);
                     canvasView.fitAll();
+                    recordHistory();
+                },
+                showSchema: (schema, isRefresh) => {
+                    loadSchema(schema);
+                    if (!isRefresh) canvasView.fitAll();
+                    resetHistory();
                 },
                 isBusy: () => canvasView.isBusy() || editing.isBusy() || UI.isDialogOpen()
             });
@@ -128,7 +151,42 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Call after every change so a refresh doesn't lose it
             function saveToBrowser() {
+                recordHistory();
                 projects.save();
+            }
+
+            // Add an undo step. One action can save several times, such as a file import that adds
+            // many columns, so wait until it has finished and record it once.
+            function recordHistory() {
+                if (app.historyPending) return;
+                app.historyPending = true;
+                queueMicrotask(() => {
+                    app.historyPending = false;
+                    app.history.record(historyState());
+                    updateHistoryButtons();
+                });
+            }
+
+            const historyState = () =>
+                JSON.stringify({ tables: app.tables, relationships: app.relationships });
+
+            // Start again without undo steps, after opening a different schema
+            function resetHistory() {
+                app.history.reset(historyState());
+                updateHistoryButtons();
+            }
+
+            function updateHistoryButtons() {
+                undoBtn.disabled = !app.history.canUndo();
+                redoBtn.disabled = !app.history.canRedo();
+            }
+
+            // Show a state from the history. Does nothing when there is none.
+            function showHistoryState(state) {
+                if (state === null) return;
+                loadSchema(Schema.normalizeSchema(JSON.parse(state)));
+                app.history.replaceCurrent(historyState());
+                saveToBrowser();
             }
 
             // Generate unique IDs
@@ -990,6 +1048,53 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (file) importData.value = await file.text();
             }
 
+            // Copy a prompt for an AI assistant. Its answer can be pasted into the import dialog.
+            async function copyAiPrompt() {
+                const description = aiDescription.value.trim();
+                if (!description) {
+                    UI.fieldError(aiDescription, 'Please describe what the database is for.');
+                    return;
+                }
+                const includeSchema = aiIncludeSchema.checked && Object.keys(app.tables).length > 0;
+                const prompt = AiPrompt.create(description, includeSchema ? Schema.toSql(app, 'postgres', { plainNames: true }) : '');
+                try {
+                    await navigator.clipboard.writeText(prompt);
+                    aiCopyPrompt.textContent = 'Copied. Paste the answer below.';
+                    setTimeout(() => { aiCopyPrompt.textContent = 'Copy prompt for your AI'; }, 4000);
+                } catch (err) {
+                    // Without clipboard access, show the prompt so it can be copied by hand
+                    importData.value = prompt;
+                    importData.select();
+                    UI.toast('The prompt could not be copied. It is selected in the box, so you can copy it yourself.');
+                }
+            }
+
+            function renderTemplates() {
+                Templates.forEach(template => {
+                    const button = document.createElement('button');
+                    button.className = 'template-option';
+                    const name = document.createElement('strong');
+                    name.textContent = template.name;
+                    const description = document.createElement('span');
+                    description.textContent = template.description;
+                    button.append(name, description);
+                    button.addEventListener('click', () => openTemplate(template));
+                    templateList.appendChild(button);
+                });
+            }
+
+            function openTemplate(template) {
+                if (Object.keys(app.tables).length > 0 &&
+                    !confirm(`Replace the tables on the canvas with "${template.name}"? You can undo this.`)) {
+                    return;
+                }
+                projects.backUpCanvas('Before template');
+                loadSchema(SchemaImport.parse(template.dbml));
+                canvasView.fitAll();
+                saveToBrowser();
+                UI.closeDialog(templatesModal);
+            }
+
             // Replace the canvas with a schema from Schema.normalizeSchema
             function loadSchema(schema) {
                 clearCanvas();
@@ -1036,6 +1141,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 exportBtn.addEventListener('click', ExportScreen.open);
                 importBtn.addEventListener('click', () => {
                     importData.value = '';
+                    const isEmpty = Object.keys(app.tables).length === 0;
+                    aiIncludeSchemaRow.style.display = isEmpty ? 'none' : 'flex';
                     importSchemaFile.value = '';
                     UI.openDialog(importModal);
                 });
@@ -1046,6 +1153,17 @@ document.addEventListener('DOMContentLoaded', function() {
                         saveToBrowser();
                     }
                 });
+                
+                undoBtn.addEventListener('click', () => showHistoryState(app.history.undo()));
+                redoBtn.addEventListener('click', () => showHistoryState(app.history.redo()));
+                
+                // Templates modal
+                renderTemplates();
+                templatesBtn.addEventListener('click', () => { UI.openDialog(templatesModal); });
+                document.getElementById('welcome-templates').addEventListener('click', () => templatesBtn.click());
+                templatesModalClose.addEventListener('click', () => { UI.closeDialog(templatesModal); });
+                templatesModalCancel.addEventListener('click', () => { UI.closeDialog(templatesModal); });
+                aiCopyPrompt.addEventListener('click', copyAiPrompt);
                 
                 // Table modal
                 tableModalSave.addEventListener('click', saveTable);
@@ -1105,7 +1223,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 fitAllBtn.addEventListener('click', canvasView.fitAll);
                 arrangeBtn.addEventListener('click', () => {
                     if (Object.keys(app.tables).length > 0 &&
-                        confirm('Arrange all tables automatically? This replaces their current positions.')) {
+                        confirm('Arrange all tables automatically? You can undo this.')) {
                         canvasView.arrange();
                         canvasView.fitAll();
                         saveToBrowser();
@@ -1115,12 +1233,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Keyboard shortcuts
                 document.addEventListener('keydown', handleMoveKeys);
                 document.addEventListener('keydown', (event) => {
+                    // Leave the keys alone while a dialog is open or text is being edited
+                    const dialogOpen = UI.isDialogOpen();
+                    const isEditing = event.target.closest('input, textarea, select');
+                    
+                    // Undo with Ctrl+Z, redo with Ctrl+Shift+Z or Ctrl+Y. Macs use Cmd.
+                    const key = event.key.toLowerCase();
+                    const isRedo = key === 'y' || (key === 'z' && event.shiftKey);
+                    if ((event.ctrlKey || event.metaKey) && (isRedo || key === 'z') && !dialogOpen && !isEditing) {
+                        event.preventDefault();
+                        // Wait for a drag to end, because undo replaces the table or column being dragged
+                        if (!canvasView.isBusy() && !editing.isBusy()) {
+                            showHistoryState(isRedo ? app.history.redo() : app.history.undo());
+                        }
+                    }
+                    
                     // Delete selected items
                     if (event.key === 'Delete' || event.key === 'Backspace') {
-                        // Leave the key alone while a dialog is open or text is being edited
-                        const isEditing = event.target.closest('input, textarea, select');
-                        
-                        if (UI.isDialogOpen() || isEditing || canvasView.isBusy()) return;
+                        if (dialogOpen || isEditing || canvasView.isBusy()) return;
                         if (app.selectedTables.size > 0) confirmDeleteTables([...app.selectedTables]);
                         else if (app.selectedRelationship) confirmDeleteRelationship(app.selectedRelationship);
                     }
@@ -1131,5 +1261,6 @@ document.addEventListener('DOMContentLoaded', function() {
             init();
             renderTableList();
             projects.start();
+            resetHistory();
             canvasView.restoreView();
         });

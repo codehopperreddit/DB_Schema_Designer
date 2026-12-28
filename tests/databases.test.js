@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const { toSql } = require('../js/schema.js');
 const { toInserts } = require('../js/import-core.js');
 const { check } = require('../js/schema-check.js');
+const SchemaImport = require('../js/schema-import.js');
+const Templates = require('../js/templates.js');
 const sampleSchema = require('./sample-schema.js');
 const fullSchema = require('./full-schema.js');
 const exportCases = require('./export-cases.js');
@@ -141,6 +143,24 @@ for (const [dialect, connect] of Object.entries(databases)) {
             await database.query('INSERT INTO users (email) VALUES (\'a@example.com\')');
             await database.query(skip);
             assert.equal((await database.query('SELECT * FROM users')).length, 1);
+        });
+
+        for (const template of Templates) {
+            await t.test(`the ${template.name} template is accepted`, async () => {
+                const schema = SchemaImport.parse(template.dbml);
+                assert.deepEqual(check(schema, dialect), []);
+                await database.query(toSql(schema, dialect));
+                assert.equal(await database.countForeignKeys(), schema.relationships.length);
+            });
+        }
+
+        await t.test('the exported SQL can be imported again', async () => {
+            const { tables, relationships } = fullSchema();
+            const again = SchemaImport.parse(toSql({ tables, relationships }, dialect));
+            assert.deepEqual(again.warnings, []);
+            assert.equal(again.relationships.length, relationships.length);
+            await database.query(toSql(again, dialect));
+            assert.equal(await database.countForeignKeys(), 3);
         });
 
         for (const { name, rejectedBy, changedBy, schema } of exportCases) {

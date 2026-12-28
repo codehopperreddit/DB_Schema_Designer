@@ -374,3 +374,125 @@ test('the export dialog lists problems and remembers its options', async () => {
     // Deleting tables has to be chosen every time
     assert.equal(await page.inputValue('#export-existing'), 'error');
 });
+
+test('undo and redo step through changes, one step per action', async () => {
+    assert.equal(await page.isDisabled('#undo-btn'), true);
+    await addUsersAndOrders();
+    await page.click('#import-file-btn');
+    await page.setInputFiles('#import-file', { name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('id,name,age\n1,Ann,3\n') });
+    await page.waitForSelector('#data-preview tbody tr');
+    await page.click('#import-file-modal-create');
+    const full = await exportAs('sql');
+
+    // The whole file import is one step
+    await page.click('#undo-btn');
+    assert.equal(await page.locator('.table-card').count(), 2);
+    await page.keyboard.press('Control+z');
+    assert.equal(await page.locator('.relationship-line').count(), 0);
+    assert.deepEqual(await columnNames('table_2'), []);
+
+    await page.keyboard.press('Control+Shift+z');
+    await page.keyboard.press('Control+y');
+    assert.equal(await exportAs('sql'), full);
+    assert.equal(await page.isDisabled('#redo-btn'), true);
+
+    // The rows of the file come back too
+    await page.click('#export-btn');
+    await page.selectOption('#export-format', 'sql');
+    await page.check('#export-rows');
+    assert.match(await page.inputValue('#export-output'), /INSERT INTO "?people/);
+});
+
+test('undo brings back a cleared canvas, and is saved', async () => {
+    await addUsersAndOrders();
+    await page.click('#clear-btn');
+    await page.click('#undo-btn');
+    assert.equal(await page.locator('.relationship-line').count(), 1);
+    await page.reload();
+    assert.deepEqual(await columnNames('table_2'), ['user_id']);
+    assert.equal(await page.isDisabled('#undo-btn'), true);
+});
+
+test('changes after an undo keep working and remove the redo steps', async () => {
+    await addUsersAndOrders();
+    await page.locator('#table-list .delete-table-btn').first().click();
+    await page.click('#undo-btn');
+    await addTable('extra');
+    assert.equal(await page.isDisabled('#redo-btn'), true);
+    assert.deepEqual(await page.locator('.table-card-header span').allTextContents(), ['users', 'orders', 'extra']);
+});
+
+test('Ctrl+Z in a text box does not undo the schema', async () => {
+    await addTable('users');
+    await page.click('#table_1 .add-column-btn');
+    await page.fill('#column-name', 'abc');
+    await page.press('#column-name', 'Control+z');
+    assert.equal(await page.locator('.table-card').count(), 1);
+});
+
+test('SQL and DBML can be imported, and exported as DBML', async () => {
+    const replace = () => page.locator('.project-dialog').getByRole('button', { name: 'Replace' }).click();
+    await importJson('CREATE TABLE users (id int PRIMARY KEY); CREATE TABLE orders (user_id int REFERENCES users);');
+    assert.deepEqual(dialogs, []);
+    assert.equal(await page.locator('.relationship-line').count(), 1);
+    const dbml = await exportAs('dbml');
+    assert.match(dbml, /Ref: orders\.user_id > users\.id/);
+    await importJson(dbml);
+    await replace();
+    await page.waitForSelector('#import-modal', { state: 'hidden' });
+    assert.equal(await exportAs('dbml'), dbml);
+
+    await importJson('CREATE TABLE a (id int CHECK (id > 0));');
+    await replace();
+    await page.waitForSelector('#import-modal', { state: 'hidden' });
+    assert.match(dialogs.at(-1), /CHECK rule/);
+
+    await page.click('#undo-btn');
+    assert.equal(await exportAs('dbml'), dbml);
+});
+
+test('a SQL file can be chosen', async () => {
+    await page.click('#import-btn');
+    await page.setInputFiles('#import-schema-file', {
+        name: 'shop.sql', mimeType: 'application/sql', buffer: Buffer.from('\uFEFFCREATE TABLE shops (id int);')
+    });
+    await page.waitForFunction(() => document.getElementById('import-data').value !== '');
+    await page.click('#import-modal-import');
+    assert.deepEqual(await columnNames('table_1'), ['id']);
+});
+
+test('undo stays within one project', async () => {
+    await addTable('users');
+    await page.click('#projects-btn');
+    await page.locator('.project-dialog').getByRole('button', { name: 'New Project' }).click();
+    assert.equal(await page.isDisabled('#undo-btn'), true);
+    await page.keyboard.press('Control+z');
+    assert.equal(await page.locator('.table-card').count(), 0);
+});
+
+test('a template fills the canvas and asks before replacing tables', async () => {
+    await page.click('#templates-btn');
+    await page.click('.template-option:has-text("Blog")');
+    assert.deepEqual(dialogs, []);
+    assert.equal(await page.locator('.table-card').count(), 5);
+    await page.click('#templates-btn');
+    await page.click('.template-option:has-text("Online shop")');
+    assert.match(dialogs[0], /Replace/);
+    assert.equal(await page.locator('.table-card').count(), 6);
+});
+
+test('the AI prompt is copied with the tables on the canvas', async () => {
+    // Reading the clipboard needs a permission that only Chromium has, so catch the text instead
+    await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } });
+    });
+    await addTable('users');
+    await page.click('#import-btn');
+    await page.click('#ai-copy-prompt');
+    assert.match(await page.textContent('#ai-description-error'), /describe/);
+    await page.fill('#ai-description', 'add orders');
+    await page.click('#ai-copy-prompt');
+    await page.waitForFunction(() => /Copied/.test(document.getElementById('ai-copy-prompt').textContent));
+    const prompt = await page.evaluate(() => window.copied);
+    assert.match(prompt, /add orders[\s\S]*CREATE TABLE users/);
+});

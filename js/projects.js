@@ -71,7 +71,9 @@
     //   getSchema()        the schema on the canvas
     //   parseImport(text)  read an import: { name, schema }. Throws if it can't be used
     //   loadSchema(schema) replace the canvas with a schema from Schema.normalizeSchema
-    //   showSchema(schema) the same for a different project, which also moves the view to it
+    //   showImport(schema) the same, and move the view to the new tables
+    //   showSchema(schema, isRefresh) the same for a different project, which starts without undo
+    //                      steps. A refresh of the current project keeps the view where it is.
     //   isBusy()           whether a dialog is open or a table is being dragged
     function create(host) {
         const store = ProjectStore;
@@ -240,8 +242,8 @@
         }
 
         // Put a different project on the canvas, as opposed to changing the current one
-        function showSchema(schema) {
-            host.showSchema(schema);
+        function showSchema(schema, isRefresh = false) {
+            host.showSchema(schema, isRefresh);
         }
 
         function showEmpty() {
@@ -278,11 +280,7 @@
             state.preview = false;
             state.lastBackupCheck = 0;
             setSaved(id, text);
-            if (isRefresh) {
-                host.loadSchema(file.schema);
-            } else {
-                showSchema(file.schema);
-            }
+            showSchema(file.schema, isRefresh);
             showState();
             // The next save would drop what this version can't read
             if (file.schema.warnings.length > 0) {
@@ -329,11 +327,14 @@
             const finish = schema => {
                 onDone();
                 if (schema.warnings.length > 0) {
-                    alert('The schema was imported with these changes:\n\n' + schema.warnings.join('\n'));
+                    // A large SQL file can have more changes than fit in a message
+                    const more = schema.warnings.length - 15;
+                    alert('The schema was imported with these changes:\n\n' +
+                        schema.warnings.slice(0, 15).join('\n') + (more > 0 ? `\nAnd ${more} more.` : ''));
                 }
             };
             const show = schema => {
-                showSchema(schema);
+                host.showImport(schema);
                 if (file.name && state.name === ProjectFile.DEFAULT_NAME) state.name = freeName(file.name);
                 save();
                 finish(schema);

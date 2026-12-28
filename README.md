@@ -20,7 +20,11 @@ Available here: https://codehopperreddit.github.io/DB_Schema_Designer
 - Projects: Keep several named schemas and switch between them
 - Backups: Older versions are kept while you edit and before an import or clear, and can be restored
 - Share links: Send a schema as a link. It is packed into the link itself, so nothing is uploaded
-- Export/Import: Save your work as JSON and reload it later, or export SQL for PostgreSQL, MySQL or SQLite
+- Undo and redo: Step back and forward through your changes, with Ctrl+Z and Ctrl+Shift+Z
+- Templates: Start from an online shop, a blog or a booking system
+- Export: Save your work as JSON or [DBML](https://dbml.dbdiagram.io/docs), or export SQL for PostgreSQL, MySQL or SQLite
+- Import: Paste JSON, DBML or SQL. SQL can come from PostgreSQL, MySQL, SQLite or SQL Server, including database dumps
+- AI help: Copy a prompt for any AI assistant and paste its answer back. The page itself sends nothing
 - Schema check: The export dialog lists what the chosen database would reject
 - Pan and zoom: Move around large schemas, fit everything on screen, or jump to a table from the sidebar
 - Dark mode: Follows your system, or switch it at the top right
@@ -60,6 +64,7 @@ Projects and backups stay in one browser on one device. Export a project as JSON
 | N | New table |
 | C | Add a column to the selected table |
 | F2 | Rename the selected table or focused column |
+| Ctrl+Z, Ctrl+Shift+Z | Undo and redo. On a Mac, use Cmd |
 | Ctrl+D or Cmd+D | Duplicate the selected tables or focused column |
 | Alt+Up, Alt+Down | Move the focused column |
 | Delete or Backspace | Delete the selected tables or line, or the focused column |
@@ -158,6 +163,9 @@ The app is a static site: open `index.html` or serve the folder. There is no bui
 - `js/column-settings.js` and `js/export.js`: the SQL settings in the dialogs, and the export dialog
 - `js/app.js`: tables, columns and dialogs
 - `js/canvas.js` and `js/layout.js`: lines, dragging, selection, zoom and automatic layout
+- `js/history.js`: undo and redo steps
+- `js/schema-import.js`, `js/sql-parser.js` and `js/dbml.js`: reading SQL and DBML
+- `js/templates.js` and `js/ai-prompt.js`: the templates, and the prompt for AI assistants
 - `js/project*.js`: projects, autosave, backups and share links
 - `vendor/`: PapaParse (MIT) for CSV and SheetJS (Apache-2.0) for Excel
 

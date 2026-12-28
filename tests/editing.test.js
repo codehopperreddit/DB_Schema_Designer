@@ -392,3 +392,62 @@ test('renaming a table in the dialog keeps an imported color', async () => {
     await page.click('#table-modal-save');
     assert.equal((await schema()).tables.table_1.color, '#123456');
 });
+
+test('each edit is one undo step', async () => {
+    const linkColumns = async () => {
+        await page.hover(row('table_2', 1));
+        await page.locator(`${row('table_2', 1)} .link-handle`).hover();
+        await page.mouse.down();
+        await page.locator(row('table_1', 0)).hover();
+        await page.locator(row('table_1', 0)).hover({ position: { x: 20, y: 12 } });
+        await page.mouse.up();
+    };
+    const selectBoth = async () => {
+        await page.click('#table_1 .table-card-header', { position: { x: 60, y: 8 } });
+        await page.click('#table_2 .table-card-header', { position: { x: 60, y: 8 }, modifiers: ['Shift'] });
+    };
+    const actions = {
+        'duplicate several tables': async () => { await selectBoth(); await page.keyboard.press('Control+d'); },
+        'delete several tables': async () => { await selectBoth(); await page.keyboard.press('Delete'); },
+        'link by dragging': linkColumns,
+        'change a type and the columns that link to it': async () => {
+            await page.click(`${row('table_1', 0)} .column-type`);
+            await page.selectOption(`${row('table_1', 0)} select`, 'bigint');
+            await page.keyboard.press('Enter');
+        },
+        'move a column': async () => {
+            await page.locator(`${row('table_1', 1)} .column-menu-btn`).focus();
+            await page.keyboard.press('Alt+ArrowUp');
+        },
+        'delete a column': async () => {
+            await page.locator(`${row('table_1', 0)} .column-menu-btn`).focus();
+            await page.keyboard.press('Delete');
+        }
+    };
+    await open(undefined, [foreignKey('user_id', 'u'), { name: 'buyer', type: 'text' }]);
+    for (const [name, act] of Object.entries(actions)) {
+        const before = await schema();
+        await act();
+        const after = await schema();
+        assert.notDeepEqual(after, before, name);
+        await page.click('#undo-btn');
+        assert.deepEqual(await schema(), before, `undo ${name}`);
+        await page.click('#redo-btn');
+        assert.deepEqual(await schema(), after, `redo ${name}`);
+        await page.click('#undo-btn');
+    }
+});
+
+test('undo waits while a column is being dragged', async () => {
+    await open();
+    await page.locator(`${row('table_1', 0)} .column-menu-btn`).focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.hover(row('table_1', 0));
+    await page.locator(`${row('table_1', 0)} .column-grip`).hover();
+    await page.mouse.down();
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await names('table_1'), ['email', 'id']);
+    await page.mouse.up();
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await names('table_1'), ['id', 'email']);
+});

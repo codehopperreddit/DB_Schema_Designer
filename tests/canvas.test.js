@@ -354,6 +354,43 @@ test('Arrange separates overlapping tables, and an import without positions is a
     assert.deepEqual({ x: tables.table_3.x, y: tables.table_3.y }, await position('table_3'));
 });
 
+test('each canvas action is one undo step, and undo keeps the view', async () => {
+    await load(shop());
+    const header = '.table-card-header > span';
+    const actions = {
+        arrange: () => page.click('#arrange-tables'),
+        'move several tables': async () => {
+            await page.click(`#table_2 ${header}`);
+            await page.click(`#table_3 ${header}`, { modifiers: ['Shift'] });
+            await dragTable('table_3', 50, 70);
+        },
+        link: () => linkColumns(['table_3', 1], ['table_1', 0]),
+        collapse: () => page.click('#table_2 .collapse-table-btn'),
+        'delete several tables': async () => {
+            await page.click(`#table_2 ${header}`);
+            await page.click(`#table_3 ${header}`, { modifiers: ['Shift'] });
+            await page.keyboard.press('Delete');
+        }
+    };
+    for (const [name, act] of Object.entries(actions)) {
+        const before = await schema();
+        await act();
+        const after = await schema();
+        assert.notDeepEqual(after, before, name);
+
+        const viewBefore = await view();
+        await page.click('#undo-btn');
+        assert.deepEqual(await schema(), before, `undo ${name}`);
+        assert.deepEqual(await view(), viewBefore, `view after undoing ${name}`);
+        assert.equal(await page.locator('.relationship-line').count(), before.relationships.length, name);
+        await page.click('#redo-btn');
+        assert.deepEqual(await schema(), after, `redo ${name}`);
+        await page.click('#undo-btn');
+        await page.click('#zoom-level');
+        await page.evaluate(() => document.getElementById('canvas-container').scrollTo(0, 0));
+    }
+});
+
 test('a collapsed table shows only its keys, also after a refresh', async () => {
     await load(shop());
     const visible = () => page.locator('#table_2 .column-item:visible .column-name').allTextContents();
