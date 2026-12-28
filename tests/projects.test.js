@@ -69,10 +69,10 @@ async function importJson(schema, choice) {
 }
 
 const dialogButton = (name, tab = page) => tab.locator('.project-dialog').getByRole('button', { name, exact: true });
-const tableNames = (tab = page) => tab.locator('#table-list .table-list-item > span').allTextContents();
+const tableNames = (tab = page) => tab.locator('#table-list .table-list-name').allTextContents();
 const projectName = (tab = page) => tab.inputValue('#project-name');
 const waitForTables = (names, tab = page) => tab.waitForFunction(expected =>
-    [...document.querySelectorAll('#table-list .table-list-item > span')].map(el => el.textContent).join() === expected, names.join());
+    [...document.querySelectorAll('#table-list .table-list-name')].map(el => el.textContent).join() === expected, names.join());
 
 async function rename(name, tab = page) {
     await tab.fill('#project-name', name);
@@ -121,7 +121,7 @@ test('an import can be added to the project or opened as a new one', async () =>
 test('a file without tables is refused', async () => {
     await addTable('mine');
     await importJson({ tables: {} });
-    assert.match(dialogs.at(-1), /no tables/);
+    assert.match(await page.textContent('#import-data-error'), /no tables/);
     assert.deepEqual(await tableNames(), ['mine']);
 });
 
@@ -191,7 +191,7 @@ test('projects can be created, renamed, switched and deleted', async () => {
     await addTable('users');
     await rename('Shop');
     await page.click('#projects-btn');
-    await dialogButton('New Project').click();
+    await dialogButton('New project').click();
     assert.deepEqual(await tableNames(), []);
     await rename('Blog');
     await addTable('posts');

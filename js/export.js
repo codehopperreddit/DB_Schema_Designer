@@ -121,18 +121,18 @@
 
     function open() {
         render();
-        element('export-modal').style.display = 'flex';
+        UI.openDialog(element('export-modal'));
     }
 
     function close() {
-        element('export-modal').style.display = 'none';
+        UI.closeDialog(element('export-modal'));
     }
 
     async function copy() {
         const isCopied = await Projects.copyFrom(element('export-output'));
-        element('export-status').textContent = isCopied
-            ? 'Copied to clipboard.'
-            : 'Copying was blocked. The text is selected, so press Ctrl+C or Cmd+C.';
+        UI.toast(isCopied
+            ? 'Copied'
+            : 'Copying was blocked. The text is selected, so press Ctrl+C or Cmd+C.');
     }
 
     function download() {

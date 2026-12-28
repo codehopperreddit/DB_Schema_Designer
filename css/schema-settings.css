@@ -1,17 +1,21 @@
 /* The SQL settings in the column and table dialogs, and the export dialog */
 
+:root {
+    --code-text: #1a7f45;
+    --code-keyword: #8e2f8a;
+}
+
+[data-theme="dark"] {
+    --code-text: #7fd6a0;
+    --code-keyword: #e0a3dd;
+}
+
 .form-checks {
     flex-wrap: wrap;
 }
 
 .form-row-spaced {
     margin-top: 15px;
-}
-
-.form-hint {
-    margin: 3px 0 0;
-    font-size: 0.8rem;
-    color: #666;
 }
 
 .form-pair {
@@ -40,14 +44,14 @@
 .table-index button {
     border: none;
     background: none;
-    color: #b03a2e;
+    color: var(--danger-color);
     cursor: pointer;
 }
 
 .table-index-column {
     padding: 4px 4px 4px 8px;
     border-radius: 4px;
-    background-color: #e8f1f8;
+    background-color: var(--selected-color);
     font-size: 0.85rem;
 }
 
@@ -60,8 +64,8 @@
     margin-bottom: 10px;
     padding: 10px 12px;
     overflow-y: auto;
-    border-left: 4px solid #c0392b;
-    background-color: #fdf0ee;
+    border-left: 4px solid var(--danger-color);
+    background-color: var(--surface-hover);
     font-size: 0.85rem;
 }
 
@@ -80,9 +84,9 @@
 .export-code {
     position: relative;
     height: 300px;
-    border: 1px solid #ddd;
+    border: 1px solid var(--field-border);
     border-radius: 4px;
-    background-color: white;
+    background-color: var(--surface-color);
 }
 
 .export-code pre,
@@ -103,7 +107,7 @@
 }
 
 .export-code pre {
-    color: #333;
+    color: var(--text-color);
 }
 
 /* The page sets a font on every element, which would move the colored words */
@@ -121,8 +125,8 @@
     background-color: rgba(52, 152, 219, 0.35);
 }
 
-.code-comment { color: #5f6b6d; }
-.code-text { color: #1e7b45; }
-.code-name { color: #1f5f8b; }
-.code-keyword { color: #8e2f8a; }
-.code-number { color: #a04000; }
+.code-comment { color: var(--muted-color); }
+.code-text { color: var(--code-text); }
+.code-name { color: var(--primary-color); }
+.code-keyword { color: var(--code-keyword); }
+.code-number { color: var(--key-color); }

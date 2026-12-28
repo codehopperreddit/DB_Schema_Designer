@@ -50,7 +50,8 @@
         updateFields();
     }
 
-    // Read the fields that apply to the type. Returns { values } or, if one is wrong, { error }.
+    // Read the fields that apply to the type. Returns { values } or, if one is wrong, its
+    // { field, error }.
     function readColumn(type) {
         const values = {};
 
@@ -58,7 +59,7 @@
             const max = type === 'char' ? Schema.MAX_CHAR_LENGTH : Schema.MAX_VARCHAR_LENGTH;
             values.length = Number(element('column-length').value);
             if (!Schema.isIntegerBetween(values.length, 1, max)) {
-                return { error: `Please enter a length from 1 to ${max}.` };
+                return { field: element('column-length'), error: `Enter a length from 1 to ${max}.` };
             }
         }
         if (type === 'decimal') {
@@ -66,11 +67,11 @@
             values.precision = Number(element('column-precision').value);
             values.scale = scale === '' ? NaN : Number(scale);
             if (!Schema.isIntegerBetween(values.precision, 1, Schema.MAX_PRECISION)) {
-                return { error: `Please enter from 1 to ${Schema.MAX_PRECISION} total digits.` };
+                return { field: element('column-precision'), error: `Enter from 1 to ${Schema.MAX_PRECISION} total digits.` };
             }
             const maxScale = Math.min(values.precision, Schema.MAX_SCALE);
             if (!Schema.isIntegerBetween(values.scale, 0, maxScale)) {
-                return { error: `Please enter from 0 to ${maxScale} digits after the point.` };
+                return { field: element('column-scale'), error: `Enter from 0 to ${maxScale} digits after the point.` };
             }
         }
 
@@ -83,7 +84,7 @@
         if (defaultValue !== '' && !values.isAutoIncrement && type !== 'blob') {
             values.default = defaultValue;
             const { error } = Schema.defaultSql({ type, ...values }, 'postgres');
-            if (error) return { error: `The default value ${error}.` };
+            if (error) return { field: element('column-default'), error: `The default value ${error}.` };
         }
 
         const comment = element('column-comment').value.trim();
@@ -133,6 +134,12 @@
         element('table-index-list').replaceChildren(...indexes.map(renderIndex));
     }
 
+    function changeIndexes() {
+        renderIndexes();
+        // Tells the dialog that closing it would lose something
+        element('table-indexes').dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     function renderIndex(index, position) {
         const row = document.createElement('div');
         row.className = 'table-index';
@@ -144,7 +151,7 @@
             el.setAttribute('aria-label', label);
             el.addEventListener('click', () => {
                 onClick();
-                renderIndexes();
+                changeIndexes();
             });
             return el;
         };
@@ -171,7 +178,7 @@
         indexColumns.filter(name => !index.columns.includes(name)).forEach(name => add.add(new Option(name, name)));
         add.addEventListener('change', () => {
             index.columns.push(add.value);
-            renderIndexes();
+            changeIndexes();
         });
 
         row.append(kind, ...chips);
@@ -191,7 +198,7 @@
         element('column-auto-increment').addEventListener('change', updateFields);
         element('table-index-add').addEventListener('click', () => {
             indexes.push({ name: '', columns: [], isUnique: false });
-            renderIndexes();
+            changeIndexes();
         });
     }
 
