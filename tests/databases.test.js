@@ -34,21 +34,28 @@ test('PostgreSQL accepts the exported schema', { skip: !process.env.POSTGRES_URL
 test('MySQL accepts the exported schema', { skip: !process.env.MYSQL_URL }, async () => {
     const mysql = require('mysql2/promise');
     const connection = await mysql.createConnection({ uri: process.env.MYSQL_URL, multipleStatements: true });
-    try {
-        await connection.query(toSql(sampleSchema(), 'mysql'));
-        const [rows] = await connection.query(`${FOREIGN_KEYS} DATABASE()`);
-        assert.equal(Number(rows[0].total), 2);
 
-        for (const template of Templates) {
-            const schema = SchemaImport.parse(template.dbml);
-            const names = Object.values(schema.tables).map(table => `\`${table.name}\``);
+    // MySQL can't roll back CREATE TABLE, so drop the tables again
+    async function withTables(schema, check) {
+        const names = Object.values(schema.tables).map(table => `\`${table.name}\``);
+        try {
             await connection.query(toSql(schema, 'mysql'));
-            await connection.query(`SET FOREIGN_KEY_CHECKS = 0; DROP TABLE ${names.join(', ')}; SET FOREIGN_KEY_CHECKS = 1;`);
+            await check?.();
+        } finally {
+            await connection.query(
+                `SET FOREIGN_KEY_CHECKS = 0; DROP TABLE IF EXISTS ${names.join(', ')}; SET FOREIGN_KEY_CHECKS = 1;`);
+        }
+    }
+
+    try {
+        await withTables(sampleSchema(), async () => {
+            const [rows] = await connection.query(`${FOREIGN_KEYS} DATABASE()`);
+            assert.equal(Number(rows[0].total), 2);
+        });
+        for (const template of Templates) {
+            await withTables(SchemaImport.parse(template.dbml));
         }
     } finally {
-        // MySQL can't roll back CREATE TABLE
-        await connection.query(
-            'SET FOREIGN_KEY_CHECKS = 0; DROP TABLE IF EXISTS `order`, users, order_items, all_types;');
         await connection.end();
     }
 });
