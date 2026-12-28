@@ -1,7 +1,6 @@
 // The canvas: relationship lines, dragging, selection, pan and zoom, and table placement.
 // Table data stays in `app`. Anything that changes the schema goes through the callbacks.
-(function () {
-    const VIEW_KEY = 'db-schema-designer.view';
+(function (root) {
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const MIN_ZOOM = 0.1;
     const MAX_ZOOM = 2;
@@ -336,25 +335,16 @@
 
         function writeView() {
             clearTimeout(saveTimer);
-            try {
-                localStorage.setItem(VIEW_KEY, JSON.stringify({
-                    zoom: app.zoomLevel, left: container.scrollLeft, top: container.scrollTop
-                }));
-            } catch (err) {
-                // Losing the scroll position isn't worth interrupting anyone for
-                console.warn('Could not save the view:', err);
-            }
+            ProjectStore.writeView({
+                zoom: app.zoomLevel, left: container.scrollLeft, top: container.scrollTop
+            });
         }
 
         function restoreView() {
-            try {
-                const view = JSON.parse(localStorage.getItem(VIEW_KEY));
-                if (!view || !Number.isFinite(view.zoom)) return;
-                applyZoom(view.zoom);
-                container.scrollTo(view.left || 0, view.top || 0);
-            } catch (err) {
-                console.warn('Could not restore the view:', err);
-            }
+            const view = ProjectStore.readView();
+            if (!view || !Number.isFinite(view.zoom)) return;
+            applyZoom(view.zoom);
+            container.scrollTo(view.left || 0, view.top || 0);
         }
 
         // ---- Placing tables ----
@@ -370,21 +360,17 @@
             redrawTable(tableId);
         }
 
-        // Find room in the visible area for a new table, or for an existing one
-        function findFreeSpot(tableId) {
+        // Move a new table to the first free spot, counting from its place in the visible area
+        function moveToFreeSpot(tableId) {
             const others = Object.keys(app.tables).filter(id => id !== tableId).map(tableBox).filter(Boolean);
             const area = visibleArea();
-            const size = (tableId && tableBox(tableId)) || { width: 240, height: 200 };
-            return Layout.findFreeSpot(size, {
-                x: area.x + 50, y: area.y + 50, width: area.width - 100, height: area.height - 100
+            const table = app.tables[tableId];
+            const { x, y } = Layout.findFreeSpot(measure(tableId), {
+                x: area.x + table.x, y: area.y + table.y,
+                width: area.width - table.x * 2, height: area.height - table.y * 2
             }, others);
-        }
-
-        function moveToFreeSpot(tableId) {
-            const { x, y } = findFreeSpot(tableId);
             moveTable(tableId, x, y);
             revealTable(tableId);
-            onMove();
         }
 
         // Older versions let tables be dragged off the top and left, where they can't be reached
@@ -402,8 +388,6 @@
             const tables = Object.keys(app.tables).map(id => ({ id, ...tableBox(id) }));
             const links = app.relationships.map(rel => ({ from: rel.sourceTable, to: rel.targetTable }));
             Layout.arrange(tables, links).forEach(({ x, y }, tableId) => moveTable(tableId, x, y));
-            fitAll();
-            onMove();
         }
 
         // ---- Table cards ----
@@ -788,11 +772,10 @@
         return {
             tableRendered, tableRemoved, reset, queueRedraw,
             selectTable, selectRelationship, clearSelection, jumpToTable, revealTable,
-            setZoom, fitAll, restoreView,
-            findFreeSpot, moveToFreeSpot, keepOnCanvas, arrange,
+            setZoom, fitAll, restoreView, moveToFreeSpot, keepOnCanvas, arrange,
             isBusy: () => gesture !== null
         };
     }
 
-    window.CanvasView = { create };
-})();
+    root.CanvasView = { create };
+})(self);
